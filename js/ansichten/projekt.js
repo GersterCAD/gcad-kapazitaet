@@ -11,6 +11,7 @@ import { loeschKnopf } from './einstellungen.js';
 import { meilensteineExportieren } from './kalender.js';
 import { timerKarte } from './zeitstopper.js';
 import { rechnungenVon } from '../kern/rechnung.js';
+import { eintragAnlegen } from '../kern/timer.js';
 import { rechnungsZeilen, ZUSAMMENFASSEN, STANDARD_ZUSAMMENFASSEN, abrechnungUeberblick, euro } from '../kern/abrechnung.js';
 
 const PLAN_CHIP = { imPlan: ['gruen', 'im Plan'], knapp: ['gelb', 'knapp'], zuSpaet: ['rot', 'zu spät'] };
@@ -348,7 +349,10 @@ function zeitBuchen(d, p, s) {
         })]),
       ]),
       el('button', { type: 'button', class: 'knopf-gross', onclick: buchen, 'data-fokus': 'buchen' }, 'Buchen'),
+      el('button', { type: 'button', class: 'textknopf', 'aria-expanded': String(!!s.genauOffen), 'data-fokus': 'genau-buchen',
+        onclick: () => { s.genauOffen = !s.genauOffen; zustand.neuZeichnen(); } }, s.genauOffen ? 'Genau buchen schließen' : 'Genau buchen (Uhrzeiten, Notiz)…'),
     ]),
+    s.genauOffen ? genauBuchen(d, p, s, datum) : null,
     meldung,
     el('div', { class: 'mit-abstand-mittel' }, log.map((z) => el('div', { class: 'buchungszeile' }, [
       el('span', { class: 'spalte-kurz sekundaer zahl' }, tagKurz(ausText(z.datum))),
@@ -362,6 +366,35 @@ function zeitBuchen(d, p, s) {
         onclick: () => { if (s.letzteBuchung?.id === z.id) s.letzteBuchung = null; zustand.aendern((x) => { x.zeiteintraege = x.zeiteintraege.filter((y) => y.id !== z.id); }); },
       }, [kreuzIcon()]),
     ]))),
+  ]);
+}
+
+/** Buchungsfenster: Tag, von–bis, Position und Notiz genau erfassen (Entwurf: ein Eintrag je Spanne). */
+function genauBuchen(d, p, s, datum) {
+  const f = s.genau ??= { datum, von: '08:00', bis: '12:00', notiz: '', pos: s.pos ?? null };
+  const meld = el('div', { class: 'meldung rot', role: 'status', 'aria-live': 'polite' });
+  const feld = (typ, wert, fn, label, extra = {}) => el('input', { class: 'feld', type: typ, value: wert, 'aria-label': label, oninput: () => { fn(); }, ...extra });
+  const datumFeld = feld('date', f.datum, () => { f.datum = datumFeld.value; }, 'Tag der Buchung', { max: zustand.heute() });
+  const vonFeld = feld('time', f.von, () => { f.von = vonFeld.value; }, 'Von');
+  const bisFeld = feld('time', f.bis, () => { f.bis = bisFeld.value; }, 'Bis');
+  const notizFeld = feld('text', f.notiz, () => { f.notiz = notizFeld.value; }, 'Notiz', { placeholder: 'optional, z. B. Angebot Schrank' });
+  const speichern = () => {
+    let fehler = null;
+    zustand.aendern((x) => {
+      fehler = eintragAnlegen(x, { projektId: p.id, datum: f.datum, von: f.von, bis: f.bis, positionNr: p.positionen.length ? f.pos : null, notiz: f.notiz });
+    });
+    if (fehler) { meld.textContent = fehler; return; }
+    s.genau = null; s.genauOffen = false; zustand.neuZeichnen();
+  };
+  return el('div', { class: 'feldgruppe trenner-oben' }, [
+    el('span', { class: 'feld-label' }, 'Genau buchen'),
+    datumFeld,
+    el('div', { class: 'knopfreihe eng zwischen' }, [vonFeld, bisFeld]),
+    p.positionen.length ? el('div', { class: 'wahlreihe', role: 'group', 'aria-label': 'Position' }, p.positionen.map((x) =>
+      wahlPille(x.nr, f.pos === x.nr, () => { f.pos = x.nr; zustand.neuZeichnen(); }, { label: `Pos. ${x.nr} ${x.bezeichnung}`, fokus: `genau-pos-${x.nr}`, art: 'zahl' }))) : null,
+    notizFeld,
+    el('button', { type: 'button', class: 'knopf-gross', onclick: speichern, 'data-fokus': 'genau-speichern' }, 'Eintrag speichern'),
+    meld,
   ]);
 }
 

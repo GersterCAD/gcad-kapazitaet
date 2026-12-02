@@ -156,3 +156,24 @@ export function zuletztBenutzt(daten, { heute, statusErlaubt = ['auftrag', 'laeu
   for (const z of sortiert) if (z.datum === heute && ergebnis.has(z.projektId)) ergebnis.get(z.projektId).stundenHeute += z.stunden;
   return [...ergebnis.values()];
 }
+
+/**
+ * Zeiteintrag von Hand anlegen (ändert daten): Tag, von/bis, Position, Notiz. Die Stunden kommen aus von–bis
+ * mit derselben Rundung wie beim Stoppen. Gibt einen Fehlertext zurück oder null, wenn es geklappt hat.
+ */
+export function eintragAnlegen(daten, { projektId, datum, von, bis, positionNr = null, notiz = '' }) {
+  if (!projektId) return 'Bitte ein Projekt wählen.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum ?? '')) return 'Bitte einen Tag wählen.';
+  const a = minutenAus(von), b = minutenAus(bis);
+  if (a == null || b == null || b <= a) return 'Bitte von und bis prüfen: bis muss nach von liegen.';
+  const zwei = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+  const stunden = runden(b - a, daten.einstellungen.timerRundung ?? STANDARD_RUNDUNG);
+  if (stunden <= 0) return 'Die Spanne ist zu kurz zum Buchen.';
+  const heute = daten.zeiteintraege.filter((z) => z.datum === datum).reduce((s, z) => s + z.stunden, 0);
+  if (heute + stunden > 24) return `An diesem Tag sind schon ${heute} h gebucht. Mehr als 24 h geht nicht.`;
+  daten.zeiteintraege.push({
+    id: neueId(), datum, projektId, positionNr: positionNr || null, stunden: Math.min(24, stunden),
+    notiz: (notiz ?? '').trim(), von: zwei(a), bis: zwei(b), quelle: 'hand',
+  });
+  return null;
+}
