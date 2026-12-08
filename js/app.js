@@ -154,6 +154,8 @@ function navigation(aktiv) {
 // Adressen mit Projekt-ID: #/projekte/<id> und #/projekte/<id>/bearbeiten
 function ansichtFuer(pfad) {
   if (ANSICHTEN[pfad]) return ANSICHTEN[pfad]();
+  const k = pfad.match(/^kalender\/(\d{4}-\d{2}-\d{2})$/);
+  if (k) return { bereich: 'kalender', kontext: 'Kalender', kalenderStatus: true, inhalt: kalenderSeite(k[1]) };
   const a = pfad.match(/^anfragen\/([^/]+)$/);
   if (a) return { bereich: 'angebote', titel: 'Anfrage', zurueck: '#/projekte', ...anfrageKopf(a[1]), voll: true, inhalt: anfrageSeite(a[1]) };
   const an = pfad.match(/^angebote\/([^/]+)(\/auftrag)?$/);

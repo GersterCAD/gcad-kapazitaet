@@ -16,13 +16,13 @@ import * as stoppuhr from '../stoppuhr.js';
 import { wochenKarte } from './woche.js';
 import { terminFrageKarte } from './terminfrage.js';
 import { jahreszielLeiste } from './jahresziel.js';
+import { projektFarben } from './kalender.js';
 
 const ZEITRAUM = [
   { wochen: 4, name: '4 Wochen' },
   { wochen: 12, name: '12 Wochen' },
   { wochen: 26, name: '6 Monate' },
 ];
-const FARBEN = ['#445F6E', '#7C93A0', '#B4C3CC'];
 let zeitraum = 12;
 
 const PX_JE_H = 4;          // 240 px Höhe = 60 h, wie im Entwurf
@@ -41,7 +41,8 @@ export function uebersicht() {
   const liste = alleWochen.slice(0, zeitraum);
 
   const fest = plan.reihenfolge.map((id) => d.projekte.find((p) => p.id === id));
-  const farbe = (p, i) => p.farbe || FARBEN[i % FARBEN.length];
+  const farben = projektFarben(d, plan);
+  const farbe = (p) => farben.get(p.id);
   const anfragen = d.projekte
     .filter((p) => OFFEN.includes(p.status) && p.schaetzungH > 0)
     .map((p) => ({ p, ergebnis: anfragePruefen(d, { schaetzungH: p.schaetzungH, puffer: p.puffer, start: p.start, wunschtermin: p.deadline }, opts) }));
@@ -152,7 +153,7 @@ function diagramm(d, liste, fest, farbe, anfragen) {
       ? (urlaub ? 'Urlaub' : w.feiertage.length ? 'Feiertage' : 'frei')
       : w.feiertage.filter((f) => ausText(f.datum).getDay() >= 1 && ausText(f.datum).getDay() <= 5).map((f) => `${tagMonat(f.datum)} Feiertag`).join(' · ');
     const beschreibung = `KW ${w.kw}: ${zahlText(summe)} von ${zahlText(w.regelKap)} Stunden. ${segs.map((x) => `${x.a.name} ${zahlText(x.h)} h`).join(', ')}`;
-    return el('div', { class: 'woche' }, [
+    return el('a', { class: 'woche', href: `#/kalender/${w.montag}`, title: `KW ${w.kw}: Tage im Kalender ansehen` }, [
       el('div', { class: 'woche-chips' }, [
         w.ueber ? el('span', { class: 'chip gelb klein zahl' }, `+${zahlText(w.ueberH)} h`) : null,
         w.samstagZugeschaltet ? el('span', { class: 'chip rahmen klein' }, 'Sa') : null,
@@ -175,7 +176,7 @@ function diagramm(d, liste, fest, farbe, anfragen) {
   return el('section', { class: 'karte spalte-haupt-flach', 'aria-labelledby': 'h-chart' }, [
     el('div', { class: 'knopfreihe grundlinie' }, [
       el('h2', { id: 'h-chart' }, 'Stunden je Woche'),
-      el('span', { class: 'zeile-text sekundaer' }, `Linie = Regelkapazität (${zahlText(e.regeltagH)} h × Arbeitstage, ohne Feiertage und Urlaub)`),
+      el('span', { class: 'zeile-text sekundaer' }, `Linie = Regelkapazität (${zahlText(e.regeltagH)} h × Arbeitstage, ohne Feiertage und Urlaub) · Woche antippen = Tage ansehen`),
     ]),
     el('div', { class: 'legende' }, arten.map((a) => el('span', { class: 'legende-eintrag' }, [
       el('span', { class: `legende-farbe ${a.klasse ?? ''}`, style: a.stil, 'aria-hidden': 'true' }), a.name,

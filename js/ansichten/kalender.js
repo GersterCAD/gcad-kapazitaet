@@ -1,4 +1,5 @@
 // Kalender: Wochen- und Monatsansicht der gelesenen Termine, Blockzeiten und Meilensteine.
+// In der Woche je Tag auch die Projekte aus dem Plan (ab heute geplant, vorher gebucht) – Woche im Diagramm antippen führt hierher.
 // Termin antippen → Stunden ändern, die er zählt, oder einem Projekt zuordnen (zählt dann als Ist).
 // Für diese Ansicht gibt es keinen eigenen Entwurf – sie nutzt Seitenkopf, Umschalter, Karten, Zeilen und Chips aus dem Entwurf.
 
@@ -18,6 +19,7 @@ const AKTIV = ['anfrage', 'angebot', 'auftrag', 'laeuft', 'pausiert'];
 
 let ansicht = 'woche';
 let bezug = null;        // ein Tag in der gezeigten Woche / im gezeigten Monat
+let ausAdresse = null;   // zuletzt über die Adresse (#/kalender/<Tag>) geöffneter Tag
 let offen = null;        // uid des Termins im Editor
 let editor = null;       // { uid, zaehltH, projektId }
 let meldung = null;
@@ -76,12 +78,27 @@ function farbe(d, name) {
   return KALENDER_FARBE[(i < 0 ? 0 : i) % KALENDER_FARBE.length];
 }
 
+/** Farben der festen Projekte wie im Diagramm „Stunden je Woche“ (eigene Farbe, sonst Stahlblau-Reihe nach Planfolge) */
+const PROJEKT_FARBEN = ['#445F6E', '#7C93A0', '#B4C3CC'];
+export function projektFarben(d, plan) {
+  const farben = new Map();
+  plan.reihenfolge.forEach((id, i) => {
+    const p = d.projekte.find((x) => x.id === id);
+    farben.set(id, p?.farbe || PROJEKT_FARBEN[i % PROJEKT_FARBEN.length]);
+  });
+  return farben;
+}
+
 // ---------- Seite ----------
 
-export function kalenderSeite() {
+/** tag: aus der Adresse #/kalender/<YYYY-MM-DD> (Woche im Diagramm angetippt) – zeigt die Woche dieses Tages */
+export function kalenderSeite(tag = null) {
   const d = zustand.aktuell();
   const opts = zustand.planOptionen();
   const heute = opts.heute;
+  if (tag && tag !== ausAdresse) { ansicht = 'woche'; bezug = tag; }
+  else if (!tag && ausAdresse) bezug = heute;   // vom Diagramm zurück in den Kalender: wieder ab heute
+  ausAdresse = tag;
   bezug ??= heute;
   const plan = plane(d, opts);
   const termine = opts.termine;
@@ -149,13 +166,41 @@ function tagesEintraege(d, termine, tag) {
   return liste.sort((a, b) => a.sort.localeCompare(b.sort));
 }
 
+/** Projekte eines Tages aus dem Plan: vergangene Tage = gebuchte Zeit, ab heute = geplant, dazu Überlast (Engpass) */
+function tagesProjekte(d, t, tag, heute, farben) {
+  const ids = new Set([...Object.keys(t.projekte), ...Object.keys(t.ueberlast)]);
+  const liste = [];
+  for (const id of ids) {
+    const p = d.projekte.find((x) => x.id === id);
+    const h = t.projekte[id] || 0;
+    const ueber = t.ueberlast[id] || 0;
+    if (!p || h + ueber < 0.05) continue;
+    liste.push({ p, h, ueber, farbe: farben.get(id) || 'var(--stahl)', gebucht: tag < heute });
+  }
+  return liste.sort((a, b) => b.h + b.ueber - (a.h + a.ueber));
+}
+
+function projektEintrag(x) {
+  return el('a', { class: 'k-eintrag projekt', href: `#/projekte/${x.p.id}` }, [
+    el('span', { class: 'legende-farbe', style: `background:${x.farbe}`, 'aria-hidden': 'true' }),
+    el('div', {}, [
+      el('div', { class: 'zeile-text' }, x.p.name),
+      el('div', { class: 'termin-meta zahl' }, `${x.gebucht ? 'gebucht' : 'geplant'} ${zahlText(x.h)} h`),
+      x.ueber >= 0.05 ? el('span', { class: 'chip gelb klein zahl' }, `+${zahlText(x.ueber)} h Engpass`) : null,
+    ]),
+  ]);
+}
+
 function woche(d, plan, termine, heute) {
   const mo = montag(ausText(bezug));
+  const farben = projektFarben(d, plan);
   const spalten = [];
   for (let i = 0; i < 7; i++) {
     const tag = alsText(plusTage(mo, i));
     const t = plan.tag(tag);
     const eintraege = tagesEintraege(d, termine, tag);
+    const projekte = tagesProjekte(d, t, tag, heute, farben);
+    const projektH = projekte.reduce((s, x) => s + x.h + x.ueber, 0);
     const kopfInfo = t.feiertag ? t.feiertag : t.abwesend ? (t.abwesend === 'krank' ? 'krank' : 'Urlaub') : t.regelH > 0 && tag >= heute ? `frei ${zahlText(freiH(t))} von ${zahlText(t.regelH)} h` : '';
     spalten.push(el('section', { class: `kalendertag${tag === heute ? ' heute' : ''}${t.regelH > 0 ? '' : ' frei'}`, 'aria-label': tagKurz(ausText(tag)) }, [
       el('div', { class: 'kalendertag-kopf' }, [
@@ -163,8 +208,9 @@ function woche(d, plan, termine, heute) {
         tag === heute ? el('span', { class: 'chip stahl klein' }, 'heute') : null,
       ]),
       kopfInfo ? el('div', { class: 'termin-meta zahl' }, kopfInfo) : null,
-      el('div', { class: 'kalendertag-liste' }, eintraege.length
-        ? eintraege.map((x) => eintrag(d, x))
+      projektH >= 0.05 ? el('div', { class: 'termin-meta zahl' }, `Projekte ${zahlText(projektH)} h`) : null,
+      el('div', { class: 'kalendertag-liste' }, projekte.length || eintraege.length
+        ? [...projekte.map(projektEintrag), ...eintraege.map((x) => eintrag(d, x))]
         : [el('div', { class: 'termin-meta' }, '–')]),
     ]));
   }

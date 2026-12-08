@@ -263,6 +263,9 @@ h2.label { font-size: 11px; font-weight: 500; letter-spacing: 0.12em; line-heigh
 .scrollkasten { overflow-x: auto; }
 .wochen { display: flex; gap: 8px; }
 .woche { flex: 1 1 0; min-width: 52px; display: flex; flex-direction: column; align-items: stretch; }
+a.woche { color: inherit; text-decoration: none; border-radius: 8px; padding-bottom: 4px; }
+a.woche:hover .woche-kw { color: var(--stahl); }
+a.woche:hover .woche-saeule .seg { opacity: 0.85; }
 .woche-chips { height: 24px; display: flex; align-items: center; justify-content: center; gap: 4px; }
 .chip.klein { padding: 2px 8px; }
 .chip.rahmen { background: var(--leiste); color: var(--text); box-shadow: inset 0 0 0 1px var(--linie); padding: 1px 8px; }
@@ -406,7 +409,10 @@ a.kopf-status:hover { color: var(--text); }
 .k-eintrag .zeile-text { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .k-eintrag .kalenderpunkt, .k-eintrag .legende-farbe { margin-top: 3px; flex: none; }
 .k-eintrag .icon { margin-top: 2px; flex: none; }
-.k-eintrag.termin:hover, .k-eintrag.meilenstein:hover { box-shadow: inset 0 0 0 1px var(--linie); color: var(--text); }
+.k-eintrag.projekt { color: inherit; text-decoration: none; }
+.k-eintrag.projekt .zeile-text { font-weight: 500; }
+.k-eintrag.projekt .chip { margin-top: 4px; }
+.k-eintrag.termin:hover, .k-eintrag.meilenstein:hover, .k-eintrag.projekt:hover { box-shadow: inset 0 0 0 1px var(--linie); color: var(--text); }
 .k-eintrag.gewaehlt { box-shadow: inset 0 0 0 1.5px var(--text); }
 .k-eintrag.leise .zeile-text { color: var(--text-2); }
 
