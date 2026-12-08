@@ -400,6 +400,8 @@ function abrechnungKarte(d, p) {
     zeilen.length > gezeigt.length ? el('div', { class: 'zeile-hinweis' }, `… und ${zeilen.length - gezeigt.length} ältere`) : null,
     // Rechnung erstellen (Projektseite.dc.html)
     el('a', { class: 'pille gross haupt breit mit-abstand', href: `#/projekte/${p.id}/rechnung` }, 'Rechnung erstellen'),
+    // Vorabzug: dieselbe Vorschau zum Ausdrucken, legt nichts an
+    zeilen.length || u.art === 'pauschal' ? el('a', { class: 'pille gross breit mit-abstand-klein', href: `#/projekte/${p.id}/vorabzug` }, 'Vorabzug ansehen') : null,
     (() => {
       const r = rechnungenVon(d, p.id)[0];
       return el('div', { class: 'zeile-hinweis mittig' }, r ? `Zuletzt abgerechnet: ${tagKurz(ausText(r.erstellt))} · ${euro(r.netto)}` : 'Zuletzt abgerechnet: keine Rechnung');

@@ -165,6 +165,8 @@ function ansichtFuer(pfad) {
   if (nk) return { bereich: 'abrechnung', ...nachkalkKopf(nk[1]), inhalt: nachkalkSeite(nk[1]) };
   const r = pfad.match(/^projekte\/([^/]+)\/rechnung$/);
   if (r) return { bereich: 'abrechnung', ...rechnungKopf(r[1]), inhalt: rechnungSeite(r[1]) };
+  const va = pfad.match(/^projekte\/([^/]+)\/vorabzug$/);
+  if (va) return { bereich: 'projekte', ...rechnungKopf(va[1], { vorabzug: true }), inhalt: rechnungSeite(va[1], { vorabzug: true }) };
   const m = pfad.match(/^projekte\/([^/]+)(\/bearbeiten)?$/);
   if (m) {
     const p = zustand.aktuell().projekte.find((x) => x.id === m[1]);

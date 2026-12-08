@@ -177,14 +177,19 @@ async function senden(id) {
 // ---------- Rechnung erstellen (aus einem Projekt) ----------
 
 let s = { projektId: null };
-export const rechnungVergessen = (pfad) => { if (!pfad.endsWith('/rechnung')) s = { projektId: null }; };
+export const rechnungVergessen = (pfad) => { if (!pfad.endsWith('/rechnung') && !pfad.endsWith('/vorabzug')) s = { projektId: null }; };
 
-export function rechnungKopf(id) {
+export function rechnungKopf(id, { vorabzug = false } = {}) {
   const p = zustand.aktuell().projekte.find((x) => x.id === id);
-  return { titel: 'Rechnung erstellen', zurueck: `#/projekte/${id}`, kontext: [p?.name ?? 'Projekt', el('span', { class: 'sekundaer' }, ' · Rechnung erstellen')] };
+  const titel = vorabzug ? 'Vorabzug' : 'Rechnung erstellen';
+  return { titel, zurueck: `#/projekte/${id}`, kontext: [p?.name ?? 'Projekt', el('span', { class: 'sekundaer' }, ` · ${titel}`)] };
 }
 
-export function rechnungSeite(id) {
+/**
+ * Rechnung erstellen – oder mit vorabzug: dieselbe Vorschau zum Ausdrucken für den Kunden.
+ * Der Vorabzug legt nichts an, schickt nichts an Lexware und lässt die Stunden offen.
+ */
+export function rechnungSeite(id, { vorabzug = false } = {}) {
   const d = zustand.aktuell();
   const p = d.projekte.find((x) => x.id === id);
   if (!p) return el('div', { class: 'seite' }, [el('h1', {}, 'Projekt nicht gefunden'), el('a', { href: '#/abrechnung' }, 'Zur Abrechnung')]);
@@ -269,8 +274,11 @@ export function rechnungSeite(id) {
     offeneEintraege.length ? null : el('p', { class: 'zeile-hinweis innen' }, 'Keine offenen Zeiteinträge in diesem Zeitraum.'),
   ]) : null;
 
+  const summeStunden = entwurf.zeilen.filter((z) => z.einheit === 'Stunden').reduce((a, z) => a + z.menge, 0);
   const vorschau = el('section', { class: 'karte vorschau', 'aria-labelledby': 'h-rv' }, [
-    el('div', { class: 'knopfreihe' }, [el('h2', { id: 'h-rv', class: 'label fuellung' }, 'Vorschau Rechnungsentwurf'), el('span', { class: 'zeile-hinweis ohne-abstand' }, 'Layout und Nummer von Lexware Office')]),
+    vorabzug
+      ? el('div', { class: 'knopfreihe' }, [el('h2', { id: 'h-rv', class: 'label fuellung' }, 'Vorabzug · keine Rechnung'), el('span', { class: 'zeile-hinweis ohne-abstand' }, `Stand ${tagKurz(ausText(heute))}${heute.slice(0, 4)}`)])
+      : el('div', { class: 'knopfreihe' }, [el('h2', { id: 'h-rv', class: 'label fuellung' }, 'Vorschau Rechnungsentwurf'), el('span', { class: 'zeile-hinweis ohne-abstand' }, 'Layout und Nummer von Lexware Office')]),
     el('div', { class: 'vorschau-kopf' }, [
       el('div', { class: 'fett' }, p.kunde || 'Kunde fehlt'),
       el('div', { class: 'sekundaer' }, `${p.name}${entwurf.leistungVon ? ` · Leistungszeitraum ${tm(entwurf.leistungVon)}–${tm(entwurf.leistungBis)}${entwurf.leistungBis.slice(0, 4)}` : ''}`),
@@ -286,6 +294,7 @@ export function rechnungSeite(id) {
       entwurf.zeilen.length ? null : el('div', { class: 'tabelle-leer' }, 'Keine Zeilen gewählt.'),
     ]),
     el('div', { class: 'vorschau-summe zahl' }, [
+      vorabzug && summeStunden > 0 ? el('div', { class: 'summenzeile linie-unten' }, [el('span', { class: 'sekundaer' }, 'Stunden gesamt'), el('span', { class: 'fett-mittel' }, `${zahlText(summeStunden, 2)} h`)]) : null,
       el('div', { class: 'summenzeile' }, [el('span', { class: 'sekundaer' }, 'netto'), el('span', {}, euro(entwurf.netto))]),
       el('div', { class: 'summenzeile' }, [el('span', { class: 'sekundaer' }, 'MwSt 19 %'), el('span', {}, euro(entwurf.mwst))]),
       el('div', { class: 'summenzeile brutto linie' }, [el('span', {}, 'brutto'), el('span', {}, euro(entwurf.brutto))]),
@@ -294,10 +303,10 @@ export function rechnungSeite(id) {
 
   const bisher = rechnungenVon(d, id);
   return el('div', { class: 'seite' }, [
-    el('div', {}, [el('a', { class: 'zurueck-link', href: `#/projekte/${id}` }, `‹ ${p.name}`), el('h1', { class: 'mit-abstand-mittel' }, 'Rechnung erstellen')]),
+    el('div', {}, [el('a', { class: 'zurueck-link', href: `#/projekte/${id}` }, `‹ ${p.name}`), el('h1', { class: 'mit-abstand-mittel' }, vorabzug ? 'Vorabzug' : 'Rechnung erstellen')]),
     el('div', { class: 'rechnung-flaeche' }, [
       el('div', { class: 'rechnung-links' }, [einstellungen, eintraegeKarte]),
-      el('aside', { class: 'rechnung-rechts' }, [
+      el('aside', { class: 'rechnung-rechts' }, vorabzug ? [vorschau, vorabzugAktion(vorschau, entwurf)] : [
         vorschau,
         abschluss(d, p, entwurf, heute),
         el('section', { class: 'kachel' }, [
@@ -306,6 +315,23 @@ export function rechnungSeite(id) {
         ]),
       ]),
     ]),
+  ]);
+}
+
+// Vorabzug: nur drucken. Die Vorschau wird für den Druck kopiert, alles andere bleibt auf dem Papier weg.
+function vorabzugAktion(vorschau, entwurf) {
+  const drucken = () => {
+    const blatt = el('div', { class: 'druckblatt' }, [el('div', { class: 'druck-absender' }, 'Gerster CAD'), vorschau.cloneNode(true)]);
+    document.querySelectorAll('.druckblatt').forEach((x) => x.remove());
+    document.body.append(blatt);
+    document.body.classList.add('drucken');
+    const weg = () => { document.body.classList.remove('drucken'); blatt.remove(); window.removeEventListener('afterprint', weg); };
+    window.addEventListener('afterprint', weg);
+    window.print();
+  };
+  return el('div', { class: 'stapel' }, [
+    el('button', { type: 'button', class: 'knopf-timer haupt voll', disabled: !entwurf.zeilen.length, 'data-fokus': 'r-drucken', onclick: drucken }, 'Drucken / PDF'),
+    el('div', { class: 'zeile-hinweis mittig' }, 'Es wird keine Rechnung angelegt und nichts an Lexware geschickt. Die Stunden bleiben offen.'),
   ]);
 }
 

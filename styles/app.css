@@ -941,3 +941,16 @@ a.nk-zeile:hover { color: var(--text); background: var(--leiste); }
 
 /* Zeitstopper gestoppt (Timer.dc.html): gebuchte Spanne groß */
 .timer-spanne { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.15; }
+
+/* Vorabzug: auf Papier nur das Druckblatt (Kopie der Vorschau), sonst nichts */
+.mit-abstand-klein { margin-top: 8px; }
+.druckblatt { display: none; }
+@media print {
+  @page { margin: 16mm; }
+  body.drucken { background: #FFFFFF; }
+  body.drucken #app { display: none; }
+  body.drucken .druckblatt { display: block; color: var(--text); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .druckblatt .druck-absender { font-size: 14px; font-weight: 600; margin-bottom: 16px; }
+  .druckblatt .karte.vorschau { border: 0; padding: 0; }
+  .druckblatt .vt-zeile { break-inside: avoid; }
+}
