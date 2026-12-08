@@ -155,6 +155,18 @@ export function beispielZahlungen() {
   ];
 }
 
+/** Beispiel für offene-punkte.json aus dem Leitstand (nur Zahlen). Kanzlei erfasst ohne Blockade, Getränkebar nicht erfasst. */
+export function beispielOffenePunkte() {
+  return {
+    stand: '2026-12-08T06:00:00Z', quelle: 'Beispieldaten',
+    erfasst: ['26-041', '26-044'],
+    projekte: {
+      '26-041': { blockiert: 0, aufgaben: 4, entscheidungen: 2, sonstige: 0, aeltesteBlockade: null, aeltesterPunkt: '2026-11-20' },
+      '26-044': { blockiert: 3, aufgaben: 9, entscheidungen: 5, sonstige: 0, aeltesteBlockade: '2026-10-30', aeltesterPunkt: '2026-10-12' },
+    },
+  };
+}
+
 /** Beispieltermine, wie sie später aus dem Kalender-JSON kommen (nur für die Beispieldaten). */
 export function beispielTermine() {
   const t = (kalender, tag, von, bis, titel) => ({

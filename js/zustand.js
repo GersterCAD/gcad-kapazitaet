@@ -3,9 +3,11 @@
 
 import * as speicher from './speicher.js';
 import { leereDaten, pruefeDaten } from './kern/daten.js';
-import { beispielDaten, beispielTermine } from './kern/beispiel.js';
+import { beispielDaten, beispielTermine, beispielOffenePunkte } from './kern/beispiel.js';
+import { offenePunktePruefen } from './kern/offenepunkte.js';
 import { alsText } from './kern/datum.js';
 import * as kalender from './kalender.js';
+import * as offenePunkteQuelle from './offenepunkte.js';
 
 let satz = 'echt';
 let daten = leereDaten();
@@ -20,6 +22,9 @@ export const heute = () => alsText(new Date());
 
 /** Optionen für plane(): heute und Termine. Bei den Beispieldaten erfundene Termine, sonst die aus dem Kalender. */
 export const planOptionen = () => ({ heute: heute(), termine: istBeispiel() ? beispielTermine() : kalender.termine() });
+
+/** Offene Punkte aus dem Leitstand (geprüft), bei den Beispieldaten erfundene Zahlen. null = noch keine Datei. */
+export const offenePunkte = () => (istBeispiel() ? offenePunktePruefen(beispielOffenePunkte()) : offenePunkteQuelle.datei());
 
 /** Jetzigen Stand sichern, z. B. vor dem Löschen eines Projekts */
 export const sichern = (anlass) => speicher.sicherungAnlegen(satz, daten, anlass);

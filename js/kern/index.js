@@ -6,6 +6,7 @@ export * from './feiertage.js';
 export * from './kapazitaet.js';
 export * from './planung.js';
 export * from './spaetest.js';
+export * from './offenepunkte.js';
 export * from './vorschlaege.js';
 export * from './anfrage.js';
 export * from './lernwert.js';

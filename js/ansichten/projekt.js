@@ -6,6 +6,7 @@ import * as zustand from '../zustand.js';
 import { STATUS_FEST, STATUS_NAME, soll, ist, neueId } from '../kern/daten.js';
 import { plane } from '../kern/planung.js';
 import { spaetesterStart, STATUS_SPAETEST } from '../kern/spaetest.js';
+import { offenePunkteLage, offenePunkteSatz, BLOCKADE_WARNEN_AB_TAGE } from '../kern/offenepunkte.js';
 import { lernwerte, LERNWERT_AB } from '../kern/lernwert.js';
 import { ausText, alsText, plusTage, tagKurz, isoWoche } from '../kern/datum.js';
 import { loeschKnopf } from './einstellungen.js';
@@ -88,7 +89,7 @@ export function projektseite(id) {
       ]),
     ]),
     kennzahlen(d, p, plan, info, spaet),
-    spaetHinweis(p, info, spaet, optionen.heute),
+    hinweise(p, info, spaet, optionen.heute),
     el('div', { class: 'zweispaltig' }, [
       el('div', { class: 'spalte-haupt' }, [timerKarte(d, p, s), meilensteine(d, p, s), sollIst(d, p)]),
       el('aside', { class: 'spalte-seite' }, [zeitBuchen(d, p, s), abrechnungKarte(d, p), lernwertKarte(d, p)]),
@@ -143,17 +144,24 @@ function kennzahlen(d, p, plan, info, spaet) {
   ]);
 }
 
+/** Hinweisband unter den Kennzahlen: spätester Start und offene Punkte (Terminrisiko), je eine Zeile */
+function hinweise(p, info, spaet, heute) {
+  const zeilen = [spaetZeile(p, info, spaet, heute), offeneZeile(p, heute)].filter(Boolean);
+  if (!zeilen.length) return null;
+  return el('div', { class: `hinweisband${zeilen.length > 1 ? ' gestapelt' : ''}`, role: 'status' }, zeilen);
+}
+
 /**
- * Späteste Start als Hinweisband unter den Kennzahlen: immer bei pausierten Projekten,
- * bei laufenden nur, wenn es eng ist (knapp, zu spät). Rot = reicht nicht, gelb = in den nächsten 14 Tagen.
+ * Spätester Start: immer bei pausierten Projekten, bei laufenden nur, wenn es eng ist (knapp, zu spät).
+ * Rot = reicht nicht, gelb = in den nächsten 14 Tagen.
  */
-function spaetHinweis(p, info, spaet, heute) {
+function spaetZeile(p, info, spaet, heute) {
   if (!spaet || !['reicht', 'reichtNicht', 'vorbei'].includes(spaet.art)) return null;
   if (p.status !== 'pausiert' && (!info || info.status === 'imPlan')) return null;
   const tage = spaet.spaetestens ? Math.round((ausText(spaet.spaetestens) - ausText(heute)) / 86400000) : -1;
   const farbe = spaet.art !== 'reicht' ? 'rot' : tage <= 14 ? 'gelb' : '';
   const chipText = spaet.art !== 'reicht' ? 'reicht nicht' : tage <= 0 ? 'heute' : tage === 1 ? 'morgen' : `in ${tage} Tagen`;
-  return el('div', { class: 'hinweisband', role: 'status' }, [
+  return el('div', { class: 'hinweis-zeile' }, [
     el('span', { class: `chip ${farbe}`.trim() }, chipText),
     el('div', { class: 'hinweisband-text' }, [
       `${spaet.satz} `,
@@ -161,6 +169,24 @@ function spaetHinweis(p, info, spaet, heute) {
         ? `Rest ${zahlText(spaet.restH)} h.`
         : `Gerechnet mit ${zahlText(spaet.restH)} h Rest und deinen freien Stunden bis zur Deadline ${tagKurz(ausText(p.deadline))}`),
     ]),
+  ]);
+}
+
+/**
+ * Offene Punkte aus dem Infobuch (Leitstand t34), nur bei Auftrag, läuft, pausiert.
+ * „Nicht erfasst“ wird ausdrücklich gezeigt: unbekannt darf nicht wie „nichts offen“ aussehen.
+ */
+function offeneZeile(p, heute) {
+  if (!STATUS_SPAETEST.includes(p.status)) return null;
+  const l = offenePunkteLage(zustand.offenePunkte(), p, heute);
+  const satz = offenePunkteSatz(l);
+  if (!satz) return null;
+  const chip = l.lage === 'blockiert'
+    ? el('span', { class: `chip${l.seitTagen > BLOCKADE_WARNEN_AB_TAGE ? ' gelb' : ''}` }, 'wartet')
+    : el('span', { class: 'chip' }, 'keine Daten');
+  return el('div', { class: 'hinweis-zeile' }, [
+    chip,
+    el('div', { class: `hinweisband-text${l.lage === 'blockiert' ? '' : ' sekundaer'}` }, satz),
   ]);
 }
 
