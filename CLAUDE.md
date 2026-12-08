@@ -115,6 +115,7 @@ Design-Vorlage: Claude Design Index A vom 27.10.2026, Folge-Entwurf Index B vom 
   - `js/lexware.js`: Aufträge ablegen, alle 15 s nach dem Ergebnis schauen (offene Aufträge in `meta.lexware`, überleben Neuladen), Kontakt-ID über den Kundennamen (`lexwareKontaktId` am Kunden geht vor). Mit Beispieldaten aus. Der API-Schlüssel kommt nie in die App (Abweichung vom Entwurf, dort Eingabefeld).
   - Kopfzeile: „Kalender · Lexware“ mit einem Punkt, rot bei Lexware-Fehler. Einstellungen: Karte „Lexware Office verbinden“ mit „Verbindung prüfen“ (= Auftrag `kontakte`).
   - Anleitung für Joachim: `Kapazitaetsplanung/04_Anleitungen/26-10-28_Anleitung_Lexware-Office-verbinden.pdf`. Tests: `tests/lexware.test.js` (mit nachgebautem fetch).
+- **Vorabzug** (`#/projekte/<id>/vorabzug`, 08.12.2026): `rechnungSeite(id, { vorabzug: true })` – gleiche Vorschau mit „Stunden gesamt“, nur „Drucken / PDF“ (kopiert die Vorschau in `.druckblatt`, Druck-CSS blendet `#app` aus). Legt nichts an, nichts an Lexware. Abweichung dokumentiert.
 - Deeplink nach Lexware: `https://app.lexoffice.de/permalink/<invoices|quotations>/edit/<id>` (in `lexware.link()`).
 
 ## Nachkalkulation (Index B: Nachkalkulation, NachkalkUebersicht)
