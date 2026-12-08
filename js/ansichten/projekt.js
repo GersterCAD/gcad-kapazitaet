@@ -5,6 +5,7 @@ import { el, stepper, wahlPille, feldGruppe, zahlText, hakenIcon, glockeIcon, kr
 import * as zustand from '../zustand.js';
 import { STATUS_FEST, STATUS_NAME, soll, ist, neueId } from '../kern/daten.js';
 import { plane } from '../kern/planung.js';
+import { spaetesterStart, STATUS_SPAETEST } from '../kern/spaetest.js';
 import { lernwerte, LERNWERT_AB } from '../kern/lernwert.js';
 import { ausText, alsText, plusTage, tagKurz, isoWoche } from '../kern/datum.js';
 import { loeschKnopf } from './einstellungen.js';
@@ -62,8 +63,10 @@ export function projektseite(id) {
     ]);
   }
   const s = seitenZustand(id);
-  const plan = plane(d, zustand.planOptionen());
+  const optionen = zustand.planOptionen();
+  const plan = plane(d, optionen);
   const info = STATUS_FEST.includes(p.status) ? plan.projekte[p.id] : null;
+  const spaet = STATUS_SPAETEST.includes(p.status) && p.deadline ? spaetesterStart(d, p.id, { ...optionen, plan }) : null;
 
   const datumZeile = [p.start && `Start ${tagKurz(ausText(p.start))}`, p.deadline && `Abgabe ${tagKurz(ausText(p.deadline))}`].filter(Boolean).join(' · ');
 
@@ -84,7 +87,8 @@ export function projektseite(id) {
         el('a', { class: 'pille hoch', href: `#/projekte/${p.id}/bearbeiten` }, 'Projekt bearbeiten'),
       ]),
     ]),
-    kennzahlen(d, p, plan, info),
+    kennzahlen(d, p, plan, info, spaet),
+    spaetHinweis(p, info, spaet, optionen.heute),
     el('div', { class: 'zweispaltig' }, [
       el('div', { class: 'spalte-haupt' }, [timerKarte(d, p, s), meilensteine(d, p, s), sollIst(d, p)]),
       el('aside', { class: 'spalte-seite' }, [zeitBuchen(d, p, s), abrechnungKarte(d, p), lernwertKarte(d, p)]),
@@ -102,7 +106,7 @@ function kachel(label, wert, unter) {
   ]);
 }
 
-function kennzahlen(d, p, plan, info) {
+function kennzahlen(d, p, plan, info, spaet) {
   const sollH = soll(p);
   const istH = ist(d, p.id);
   const restH = Math.max(0, sollH - istH);
@@ -114,7 +118,13 @@ function kennzahlen(d, p, plan, info) {
   else restText = 'zählt erst ab Auftrag';
 
   let prognose;
-  if (!info) {
+  if (!info && p.status === 'pausiert' && spaet) {
+    // Pausiert: keine Prognose, aber der späteste Start hält die Deadline im Blick (Leitstand t125)
+    if (spaet.art === 'reicht') prognose = kachel('Spätester Start', tagKurz(ausText(spaet.spaetestens)), `sonst hält die Deadline ${tagKurz(ausText(p.deadline))} nicht`);
+    else if (spaet.art === 'reichtNicht') prognose = kachel('Spätester Start', 'zu spät', [planChip('zuSpaet'), el('span', {}, `ab heute fehlen ${zahlText(spaet.fehlenH)} h`)]);
+    else if (spaet.art === 'vorbei') prognose = kachel('Spätester Start', '–', [planChip('zuSpaet'), el('span', {}, 'Deadline vorbei')]);
+    else prognose = kachel('Spätester Start', '–', 'alles gebucht');
+  } else if (!info) {
     prognose = kachel('Prognose', '–', p.status === 'abgeschlossen' ? 'abgeschlossen' : 'zählt erst ab Auftrag zur Planung');
   } else {
     let text;
@@ -130,6 +140,27 @@ function kennzahlen(d, p, plan, info) {
     kachel('Ist', `${zahlText(istH)} h`, `${pct} % vom Soll`),
     kachel('Rest', `${zahlText(restH)} h`, restText),
     prognose,
+  ]);
+}
+
+/**
+ * Späteste Start als Hinweisband unter den Kennzahlen: immer bei pausierten Projekten,
+ * bei laufenden nur, wenn es eng ist (knapp, zu spät). Rot = reicht nicht, gelb = in den nächsten 14 Tagen.
+ */
+function spaetHinweis(p, info, spaet, heute) {
+  if (!spaet || !['reicht', 'reichtNicht', 'vorbei'].includes(spaet.art)) return null;
+  if (p.status !== 'pausiert' && (!info || info.status === 'imPlan')) return null;
+  const tage = spaet.spaetestens ? Math.round((ausText(spaet.spaetestens) - ausText(heute)) / 86400000) : -1;
+  const farbe = spaet.art !== 'reicht' ? 'rot' : tage <= 14 ? 'gelb' : '';
+  const chipText = spaet.art !== 'reicht' ? 'reicht nicht' : tage <= 0 ? 'heute' : tage === 1 ? 'morgen' : `in ${tage} Tagen`;
+  return el('div', { class: 'hinweisband', role: 'status' }, [
+    el('span', { class: `chip ${farbe}`.trim() }, chipText),
+    el('div', { class: 'hinweisband-text' }, [
+      `${spaet.satz} `,
+      el('span', { class: 'sekundaer zahl' }, spaet.art === 'vorbei'
+        ? `Rest ${zahlText(spaet.restH)} h.`
+        : `Gerechnet mit ${zahlText(spaet.restH)} h Rest und deinen freien Stunden bis zur Deadline ${tagKurz(ausText(p.deadline))}`),
+    ]),
   ]);
 }
 
