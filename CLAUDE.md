@@ -158,6 +158,7 @@ Reihenfolge: 1. Nachtrag beim Timer + Wochenstart/-abschluss · 2. Zahlungen aus
 - **Verkaufte Stunden** (`verkaufteStunden()` in `js/kern/angebot.js`): geplante Stunden der übernommenen Angebotspositionen + vergütete Nachträge und Regie. Projektformular: „Summe x h“ und Chip „x h über Angebot“, darunter immer die Herkunft „verkauft x h = Angebot … + Nachträge … + Regie …“ (`verkaufteStundenTeile()`, Auflage 22.11.2026; Abweichung vom Board, dokumentiert).
 - **Zeitstopper gestoppt nach Timer.dc**: „Gebucht“, Spanne, „Gemessen … gerundet auf …“, Rückgängig, Bearbeiten (`eintragAendern()` in `js/kern/timer.js`, nicht bei abgerechneten Einträgen), Neu starten. Notizfeld im Zustand bereit.
 - iPhone: keine Timer-Leiste, wo `.mobil-aktion` steht (`js/app.js`).
+- **Gebuchte Zeiten ändern** (08.12.2026): Projektseite → „Von Hand buchen“, Zeile antippen = Formular (`eintragFormular()` in `projekt.js`), Kern `eintragBearbeiten()` in `js/kern/timer.js` (Tag, von/bis beide oder keins, Stunden wie eingetragen, max. 24 h am Tag, abgerechnete gesperrt). Tests: `tests/zeitenaendern.test.js`. Abweichung dokumentiert.
 
 ## Zeitstopper (ersetzt Tyme)
 

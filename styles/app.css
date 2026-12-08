@@ -954,3 +954,9 @@ a.nk-zeile:hover { color: var(--text); background: var(--leiste); }
   .druckblatt .karte.vorschau { border: 0; padding: 0; }
   .druckblatt .vt-zeile { break-inside: avoid; }
 }
+
+/* Gebuchte Zeiten ändern: ganze Zeile ist der Knopf, das Formular steht weiß in der grauen Kachel */
+.buchung-knopf { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.buchung-knopf:disabled { cursor: default; color: inherit; }
+.buchung-knopf:hover:not(:disabled) .fuellung { color: var(--stahl); }
+.buchung-formular { background: var(--weiss); margin: 8px 0; }

@@ -96,6 +96,32 @@ export function eintragAendern(daten, id, { von, bis, positionNr = null, notiz =
   return null;
 }
 
+/**
+ * Gebuchten Eintrag von Hand ändern (ändert daten): Tag, von/bis (beide oder keins), Stunden, Position, Notiz.
+ * Die Stunden gelten so, wie sie eingetragen sind (z. B. Pause abgezogen) – von–bis rechnet nur die Oberfläche vor.
+ * Abgerechnete Einträge bleiben gesperrt. Gibt einen Fehlertext zurück oder null, wenn es geklappt hat.
+ */
+export function eintragBearbeiten(daten, id, { datum, von = '', bis = '', stunden, positionNr = null, notiz = '' }) {
+  const z = daten.zeiteintraege.find((x) => x.id === id);
+  if (!z) return 'Den Eintrag gibt es nicht mehr.';
+  if (z.rechnungId || z.abgerechnet) return 'Der Eintrag ist schon abgerechnet und lässt sich nicht mehr ändern.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum ?? '') || alsText(ausText(datum)) !== datum) return 'Bitte den Tag prüfen.';
+  let spanne = {};
+  if (von || bis) {
+    const a = minutenAus(von), b = minutenAus(bis);
+    if (a == null || b == null || b <= a) return 'Bitte von und bis prüfen: bis muss nach von liegen.';
+    spanne = { von: `${zwei(Math.floor(a / 60))}:${zwei(a % 60)}`, bis: `${zwei(Math.floor(b / 60))}:${zwei(b % 60)}` };
+  }
+  const h = Math.round(Number(stunden) * 100) / 100;
+  if (!Number.isFinite(h) || h <= 0) return 'Bitte die Stunden prüfen: mehr als 0 h.';
+  const amTag = daten.zeiteintraege.filter((x) => x.datum === datum && x.id !== id).reduce((s, x) => s + x.stunden, 0);
+  if (amTag + h > 24) return `An diesem Tag sind schon ${String(Math.round(amTag * 100) / 100).replace('.', ',')} h gebucht. Mehr als 24 h geht nicht.`;
+  z.datum = datum;
+  if (von || bis) Object.assign(z, spanne); else { delete z.von; delete z.bis; }
+  Object.assign(z, { stunden: h, positionNr: positionNr || null, notiz: (notiz ?? '').trim() });
+  return null;
+}
+
 /** Kurz für die Kopfzeile: „01:24“ (Stunden:Minuten), lang auf der Projektseite: „01:24:10“ */
 export function dauerKurz(ms) {
   const m = Math.floor(ms / 60000);

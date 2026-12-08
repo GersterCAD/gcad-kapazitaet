@@ -10,6 +10,7 @@ import { ausText, alsText, plusTage, tagKurz, isoWoche } from '../kern/datum.js'
 import { loeschKnopf } from './einstellungen.js';
 import { meilensteineExportieren } from './kalender.js';
 import { timerKarte } from './zeitstopper.js';
+import { eintragBearbeiten, minutenAus, runden, STANDARD_RUNDUNG } from '../kern/timer.js';
 import { rechnungenVon } from '../kern/rechnung.js';
 import { rechnungsZeilen, ZUSAMMENFASSEN, STANDARD_ZUSAMMENFASSEN, abrechnungUeberblick, euro } from '../kern/abrechnung.js';
 
@@ -40,7 +41,7 @@ export function erinnerungText(tage = []) {
 let seite = { projektId: null };
 function seitenZustand(id) {
   if (seite.projektId !== id) {
-    seite = { projektId: id, pos: null, stunden: 1, datum: null, datumOffen: false, meilensteinOffen: null, letzteBuchung: null };
+    seite = { projektId: id, pos: null, stunden: 1, datum: null, datumOffen: false, meilensteinOffen: null, letzteBuchung: null, eintragOffen: null, eintragFehler: '', alleBuchungen: false };
   }
   return seite;
 }
@@ -320,8 +321,10 @@ function zeitBuchen(d, p, s) {
     onchange: () => { s.datum = datumFeld.value || null; zustand.neuZeichnen(); },
   });
 
-  const log = d.zeiteintraege.filter((z) => z.projektId === p.id)
-    .sort((a, b) => b.datum.localeCompare(a.datum) || (b.von ?? '').localeCompare(a.von ?? '')).slice(0, 4);
+  const alle = d.zeiteintraege.filter((z) => z.projektId === p.id)
+    .sort((a, b) => b.datum.localeCompare(a.datum) || (b.von ?? '').localeCompare(a.von ?? ''));
+  const log = s.alleBuchungen ? alle : alle.slice(0, 4);
+  if (s.eintragOffen && !log.some((z) => z.id === s.eintragOffen)) s.eintragOffen = null;
 
   return el('section', { class: 'kachel', 'aria-labelledby': 'h-zeit' }, [
     el('h2', { id: 'h-zeit', class: 'label' }, 'Von Hand buchen'),
@@ -350,18 +353,74 @@ function zeitBuchen(d, p, s) {
       el('button', { type: 'button', class: 'knopf-gross', onclick: buchen, 'data-fokus': 'buchen' }, 'Buchen'),
     ]),
     meldung,
-    el('div', { class: 'mit-abstand-mittel' }, log.map((z) => el('div', { class: 'buchungszeile' }, [
-      el('span', { class: 'spalte-kurz sekundaer zahl' }, tagKurz(ausText(z.datum))),
-      el('span', { class: 'fuellung' }, [
-        z.positionNr ? `Pos. ${z.positionNr}` : 'Projekt',
-        z.von && z.bis ? el('span', { class: 'sekundaer zahl' }, ` · ${z.von}–${z.bis}`) : null,
+    el('div', { class: 'mit-abstand-mittel' }, log.map((z) => (s.eintragOffen === z.id ? eintragFormular(p, z, s, heute) : el('div', { class: 'buchungszeile' }, [
+      // Zeile antippen = bearbeiten (wie die Kacheln in den Einstellungen); abgerechnete bleiben gesperrt
+      el('button', {
+        type: 'button', class: 'buchung-knopf', disabled: !!(z.rechnungId || z.abgerechnet), 'data-fokus': `eintrag-${z.id}`,
+        'aria-label': `Buchung ${tagKurz(ausText(z.datum))} ${zahlText(z.stunden)} h ${z.rechnungId || z.abgerechnet ? 'ist abgerechnet' : 'bearbeiten'}`,
+        onclick: () => { s.eintragOffen = z.id; s.eintragFehler = ''; s.eintragWerte = null; zustand.neuZeichnen(); },
+      }, [
+        el('span', { class: 'spalte-kurz sekundaer zahl' }, tagKurz(ausText(z.datum))),
+        el('span', { class: 'fuellung' }, [
+          z.positionNr ? `Pos. ${z.positionNr}` : 'Projekt',
+          z.von && z.bis ? el('span', { class: 'sekundaer zahl' }, ` · ${z.von}–${z.bis}`) : null,
+          z.rechnungId || z.abgerechnet ? el('span', { class: 'sekundaer' }, ' · abgerechnet') : null,
+        ]),
+        el('span', { class: 'fett-mittel zahl' }, `${zahlText(z.stunden)} h`),
       ]),
-      el('span', { class: 'fett-mittel zahl' }, `${zahlText(z.stunden)} h`),
       el('button', {
         type: 'button', class: 'kreuz', 'aria-label': `Buchung ${tagKurz(ausText(z.datum))} ${zahlText(z.stunden)} h löschen`,
         onclick: () => { if (s.letzteBuchung?.id === z.id) s.letzteBuchung = null; zustand.aendern((x) => { x.zeiteintraege = x.zeiteintraege.filter((y) => y.id !== z.id); }); },
       }, [kreuzIcon()]),
-    ]))),
+    ])))),
+    alle.length > 4 ? el('button', {
+      type: 'button', class: 'textknopf mit-abstand', 'aria-expanded': String(s.alleBuchungen), 'data-fokus': 'alle-buchungen',
+      onclick: () => { s.alleBuchungen = !s.alleBuchungen; zustand.neuZeichnen(); },
+    }, s.alleBuchungen ? 'Nur die letzten 4 zeigen' : `Alle ${alle.length} Buchungen zeigen`) : null,
+  ]);
+}
+
+// Gebuchten Eintrag ändern: Tag, von–bis, Stunden, Position, Notiz. Ändert man von oder bis, rechnet das Feld
+// Stunden mit der Timer-Rundung neu vor; die Stunden lassen sich danach noch anpassen (z. B. Pause abziehen).
+function eintragFormular(p, z0, s, heute) {
+  // nach einem Fehler bleiben die eingetippten Werte stehen
+  const z = s.eintragWerte?.id === z0.id ? { ...z0, ...s.eintragWerte } : z0;
+  const datum = el('input', { class: 'feld', type: 'date', value: z.datum, max: heute, 'aria-label': 'Tag', 'data-fokus': 'eb-datum' });
+  const stunden = el('input', { class: 'feld zahl', type: 'text', inputmode: 'decimal', value: typeof z.stunden === 'string' ? z.stunden : zahlText(z.stunden, 2), 'aria-label': 'Stunden', 'data-fokus': 'eb-stunden' });
+  const vorrechnen = () => {
+    const a = minutenAus(von.value), b = minutenAus(bis.value === '23:59' && z0.bis === '24:00' ? '24:00' : bis.value);
+    if (a != null && b != null && b > a) stunden.value = zahlText(runden(b - a, zustand.aktuell().einstellungen.timerRundung ?? STANDARD_RUNDUNG), 2);
+  };
+  const von = el('input', { class: 'feld zahl', type: 'time', value: z.von ?? '', 'aria-label': 'von', 'data-fokus': 'eb-von', oninput: vorrechnen });
+  const bis = el('input', { class: 'feld zahl', type: 'time', value: z.bis === '24:00' ? '23:59' : (z.bis ?? ''), 'aria-label': 'bis', 'data-fokus': 'eb-bis', oninput: vorrechnen });
+  const pos = p.positionen.length ? el('select', { class: 'feld', 'aria-label': 'Position', 'data-fokus': 'eb-pos' }, [
+    el('option', { value: '', selected: !z.positionNr }, 'ohne Position'),
+    ...p.positionen.map((x) => el('option', { value: x.nr, selected: x.nr === z.positionNr }, `Pos. ${x.nr} · ${x.bezeichnung}`)),
+  ]) : null;
+  const notiz = el('input', { class: 'feld', type: 'text', value: z.notiz ?? '', placeholder: 'Notiz (optional)', 'aria-label': 'Notiz', 'data-fokus': 'eb-notiz' });
+  const feld = (label, eingabe) => el('label', { class: 'feldgruppe' }, [el('span', { class: 'feld-label' }, label), eingabe]);
+  const zu = () => { s.eintragOffen = null; s.eintragFehler = ''; s.eintragWerte = null; zustand.neuZeichnen(); };
+  const speichern = async () => {
+    let fehler = null;
+    const werte = {
+      datum: datum.value, von: von.value, bis: bis.value === '23:59' && z0.bis === '24:00' ? '24:00' : bis.value,
+      stunden: Number(stunden.value.replace(',', '.')), positionNr: pos ? pos.value : z.positionNr, notiz: notiz.value,
+    };
+    await zustand.aendern((x) => { fehler = eintragBearbeiten(x, z0.id, werte); });
+    if (fehler) { s.eintragFehler = fehler; s.eintragWerte = { id: z0.id, ...werte, stunden: stunden.value }; zustand.neuZeichnen(); } else zu();
+  };
+  return el('div', { class: 'kachel klein formular buchung-formular' }, [
+    el('div', { class: 'zeile-titel' }, 'Buchung ändern'),
+    el('div', { class: 'feldpaar' }, [feld('Tag', datum), feld('Stunden', stunden)]),
+    el('div', { class: 'feldpaar' }, [feld('von', von), feld('bis', bis)]),
+    el('div', { class: 'zeile-hinweis ohne-abstand' }, 'Von und bis sind freiwillig. Änderst du sie, rechnet die App die Stunden neu vor.'),
+    pos ? feld('Position', pos) : null,
+    feld('Notiz', notiz),
+    s.eintragFehler ? el('div', { class: 'meldung rot', role: 'alert' }, s.eintragFehler) : null,
+    el('div', { class: 'knopfreihe' }, [
+      el('button', { type: 'button', class: 'pille haupt', 'data-fokus': 'eb-speichern', onclick: speichern }, 'Speichern'),
+      el('button', { type: 'button', class: 'pille leise', 'data-fokus': 'eb-abbrechen', onclick: zu }, 'Abbrechen'),
+    ]),
   ]);
 }
 
