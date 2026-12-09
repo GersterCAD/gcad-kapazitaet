@@ -24,3 +24,4 @@ export * from './einnahmen.js';
 export * from './terminbuchung.js';
 export * from './planspiel.js';
 export * from './jahresziel.js';
+export * from './tagesraster.js';

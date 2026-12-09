@@ -397,17 +397,11 @@ a.kopf-status:hover { color: var(--text); }
 .pille:disabled { color: var(--termin); cursor: default; }
 .pille:disabled:hover { background: var(--weiss); }
 
-.wochenraster { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-.kalendertag { padding: 12px; border: 1px solid var(--linie); border-radius: var(--radius-karte); min-height: 240px; display: flex; flex-direction: column; gap: 4px; }
-.kalendertag.frei { background: var(--leiste); border-color: var(--leiste); }
-.kalendertag.heute { box-shadow: inset 0 0 0 1px var(--stahl); border-color: var(--stahl); }
 .kalendertag-kopf { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.kalendertag-liste { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .k-eintrag {
   display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 8px; border: 0; border-radius: var(--radius-feld);
   background: var(--weiss); text-align: left; font: inherit; color: var(--text); text-decoration: none; min-height: 44px;
 }
-.kalendertag:not(.frei) .k-eintrag { background: var(--leiste); }
 .k-eintrag .zeile-text { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .k-eintrag .kalenderpunkt, .k-eintrag .legende-farbe { margin-top: 3px; flex: none; }
 .k-eintrag .icon { margin-top: 2px; flex: none; }
@@ -432,11 +426,6 @@ a.kopf-status:hover { color: var(--text); }
 .kalenderpunkt.klein { width: 6px; height: 6px; }
 .raute-klein { width: 6px; height: 6px; flex: none; border: 1.5px solid var(--text); transform: rotate(45deg); }
 
-@media (max-width: 1100px) {
-  .wochenraster { grid-template-columns: 1fr; }
-  .kalendertag { min-height: 0; }
-  .kalendertag-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-}
 
 /* Abgleich: Konflikte */
 .konflikt { padding: 16px 0; border-top: 1px solid var(--linie); display: flex; flex-direction: column; gap: 8px; }
@@ -970,3 +959,58 @@ a.nk-zeile:hover { color: var(--text); background: var(--leiste); }
 .buchung-knopf:disabled { cursor: default; color: inherit; }
 .buchung-knopf:hover:not(:disabled) .fuellung { color: var(--stahl); }
 .buchung-formular { background: var(--weiss); margin: 8px 0; }
+
+/* ---------- Kalender-Woche als Stundenraster (Index B, Kalender.dc.html) ---------- */
+.kalender-leiste { flex-wrap: wrap; }
+.kalender-legende { margin-top: 0; }
+.seg-termin-k { background: #E5E5EA; box-shadow: inset 3px 0 0 var(--text-2); }
+.seg-ist { background: var(--stahl); }
+.seg-frei { background: var(--gruen-bg); box-shadow: inset 0 0 0 1px var(--gruen); }
+.kalender-flaeche { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+.kalender-flaeche > .kalender-woche, .kalender-flaeche > .karte { flex: 3 1 760px; min-width: 0; }
+.kalender-spalte { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.kalender-spalte .titel-klein { font-weight: 600; }
+.kalender-woche { overflow: hidden; }
+.kalender-woche .scrollkasten { overflow-x: auto; }
+.stundenraster { display: grid; min-width: 680px; }
+.rasterkopf { padding: 12px; border-left: 1px solid var(--linie); border-bottom: 1px solid var(--linie); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.rasterkopf.ecke { border-left: 0; }
+.stundenleiste { border-right: 1px solid var(--linie); margin-right: -1px; }
+.rasterkopf.heute, .rastertag.heute { background: #FBFBFD; }
+.rasterkopf.frei, .rastertag.frei { background: var(--leiste); }
+.rasterkopf .k-eintrag { min-height: 32px; padding: 4px 8px; background: var(--leiste); }
+.rasterkopf.frei .k-eintrag { background: var(--weiss); }
+.rasterkopf .k-eintrag .termin-meta { font-size: 11px; }
+.stundenleiste, .rasterkopf.ecke { position: sticky; left: 0; z-index: 2; background: var(--weiss); }
+.stunde { height: 48px; font-size: 11px; color: var(--text-2); text-align: right; padding-right: 8px; transform: translateY(-7px); }
+.stunde:first-child { transform: none; }
+.rastertag { position: relative; border-left: 1px solid var(--linie); background-image: repeating-linear-gradient(to bottom, transparent 0 47px, var(--leiste) 47px 48px); }
+.rastertag.frei { background-image: repeating-linear-gradient(to bottom, transparent 0 47px, var(--linie) 47px 48px); }
+.r-block {
+  position: absolute; box-sizing: border-box; border: 0; border-radius: 6px; padding: 4px 8px; overflow: hidden;
+  text-align: left; font: inherit; color: var(--text); text-decoration: none; cursor: default;
+}
+.r-block.termin { background: #E5E5EA; box-shadow: inset 3px 0 0 var(--text-2); cursor: pointer; }
+.r-block.termin.leise { color: var(--text-2); background: var(--leiste); }
+.r-block.termin.gewaehlt { outline: 2px solid var(--text); outline-offset: 1px; }
+.r-block.buero { background: var(--greige); }
+.r-block.entwicklung { background: var(--greige-hell); box-shadow: inset 0 0 0 1px var(--greige); }
+.r-block.ist { background: var(--stahl); color: var(--weiss); cursor: pointer; }
+.r-block.ist:hover { background: #2F4450; color: var(--weiss); }
+.r-block.termin:hover { background: #DCDCE1; }
+.r-titel { font-size: 11px; font-weight: 600; line-height: 1.3; overflow-wrap: break-word; hyphens: auto; }
+.r-zeit { font-size: 10px; line-height: 1.3; opacity: 0.85; }
+.r-block.kurz { padding-top: 1px; padding-bottom: 1px; }
+.r-block.kurz .r-titel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-block.kurz .r-zeit { display: none; }
+.jetzt-linie { position: absolute; left: 0; right: 0; border-top: 2px solid var(--stahl); pointer-events: none; }
+.woche-gesamt { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 8px; }
+.woche-gesamt-wert { font-size: 26px; font-weight: 600; }
+.kalender-spalte .karte .knopfreihe { margin-top: 12px; }
+@media (max-width: 640px) {
+  .kalender-flaeche > .kalender-woche, .kalender-flaeche > .karte, .kalender-spalte { flex-basis: 100%; }
+}
+.r-block { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
+.termin-kopf { margin-bottom: 0; }
+.termin-titel { margin: 4px 0 0; font-weight: 600; line-height: 1.3; }
+.monatstag .chip { align-self: flex-start; }
