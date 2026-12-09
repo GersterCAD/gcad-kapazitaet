@@ -1,5 +1,5 @@
 // Kunden (Index B: Kunden.dc.html). Lexware Office ist der Kundenstamm: Name, Kundennummer und Lexware-ID kommen
-// von dort, in der App wird nur der Stundensatz gepflegt. Anschrift, E-Mail und Zahlungsziel bleiben in Lexware
+// von dort, in der App werden nur Stundensatz und km-Preis gepflegt. Anschrift, E-Mail und Zahlungsziel bleiben in Lexware
 // (Joachims Entscheidung vom 22.11.2026: jedes Feld hat genau einen Platz).
 //
 // Die Zuordnung über den Namen ist die gefährliche Stelle. finde() ist eine genaue Übertragung von finde() aus
@@ -111,6 +111,7 @@ export function verknuepfen(daten, name, kontakt) {
   let e = schon ?? alt;
   if (schon && alt && schon !== alt) {
     if (!(schon.stundensatz > 0) && alt.stundensatz > 0) schon.stundensatz = alt.stundensatz;
+    if (!(schon.kmPreis > 0) && alt.kmPreis > 0) schon.kmPreis = alt.kmPreis;
     daten.kunden = daten.kunden.filter((k) => k !== alt);
   }
   if (!e) { e = { id: `k-${kontakt.id}`, name, stundensatz: null }; daten.kunden.push(e); } // gleiche ID auf jedem Gerät
@@ -203,7 +204,7 @@ export function kundenListe(daten, heute, lexwareListe = []) {
     const abw = fertig.map((t) => t.abwPct).filter(Number.isFinite);
     const h = fertig.reduce((s, t) => s + t.istH, 0);
     return {
-      name, kunde: k, verknuepft: !!k?.lexwareKontaktId, nummer: k?.nummer ?? null, stundensatz: k?.stundensatz ?? null,
+      name, kunde: k, verknuepft: !!k?.lexwareKontaktId, nummer: k?.nummer ?? null, stundensatz: k?.stundensatz ?? null, kmPreis: k?.kmPreis ?? null,
       auftraege: projekte.filter((p) => !OHNE_AUFTRAG.includes(p.status)).length,
       offen: runde2(offenBetrag),
       umsatz: runde2(umsatz),

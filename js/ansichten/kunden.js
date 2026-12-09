@@ -1,5 +1,5 @@
 // Kunden nach Kunden.dc.html (Index B, A8). Lexware Office ist der Kundenstamm: Name und Kundennummer kommen von
-// dort, hier wird nur der Stundensatz gepflegt. Statt der Anschrift steht ein Verweis auf den Lexware-Kontakt
+// dort, hier werden nur Stundensatz und km-Preis gepflegt. Statt der Anschrift steht ein Verweis auf den Lexware-Kontakt
 // (Abweichung vom Board, Joachims Entscheidung vom 22.11.2026). Unklare Zuordnungen werden nur vorgeschlagen.
 
 import { el, zahlText, hakenIcon } from '../ui.js';
@@ -7,6 +7,7 @@ import * as zustand from '../zustand.js';
 import * as lexware from '../lexware.js';
 import { neueId, ist } from '../kern/daten.js';
 import { euro } from '../kern/abrechnung.js';
+import { kmPreis } from '../kern/fahrt.js';
 import { ANGEBOT_STATUS_NAME } from '../kern/angebot.js';
 import { RECHNUNG_STATUS_NAME, ZAHLUNG_NAME, ZAHLUNG_CHIP } from '../kern/rechnung.js';
 import { kundenListe, belegeVon, zuordnungPruefen, bestaetigen } from '../kern/kunden.js';
@@ -90,7 +91,7 @@ function kundenKnopf(x, i) {
   }, [
     el('div', { class: 'fuellung' }, [
       el('div', { class: 'zeile-titel' }, x.name),
-      el('div', { class: 'zeile-hinweis' }, `${x.auftraege} ${x.auftraege === 1 ? 'Auftrag' : 'Aufträge'} · ${x.stundensatz ? `${euro(x.stundensatz)}/h` : 'kein Satz'}`),
+      el('div', { class: 'zeile-hinweis' }, `${x.auftraege} ${x.auftraege === 1 ? 'Auftrag' : 'Aufträge'} · ${x.stundensatz ? `${euro(x.stundensatz)}/h` : 'kein Satz'}${x.kmPreis ? ` · ${euro(x.kmPreis)}/km` : ''}`),
     ]),
     el('div', { class: 'rechts zahl' }, [
       el('div', { class: 'fett' }, euro(x.offen)),
@@ -110,6 +111,18 @@ function kopfKarte(d, z, pruefung, kontakte) {
       let e = x.kunden.find((k) => k.name === z.name);
       if (!e) { e = { id: neueId(), name: z.name, stundensatz: null }; x.kunden.push(e); }
       e.stundensatz = v > 0 ? v : null;
+    }),
+  });
+  // leer = Standard-km-Preis aus Einstellungen → Abrechnung (wie in der Liste dort)
+  const km = el('input', {
+    id: 'kd-km', class: 'feld zahl kunden-satz', type: 'number', min: '0', step: '0.01', inputmode: 'decimal',
+    value: z.kmPreis ?? '', placeholder: kmPreis(d).toFixed(2).replace('.', ','), 'data-fokus': 'kd-km',
+    onchange: () => zustand.aendern((x) => {
+      const v = km.value === '' ? null : Math.round(Number(km.value) * 100) / 100;
+      x.kunden ??= [];
+      let e = x.kunden.find((k) => k.name === z.name);
+      if (!e) { e = { id: neueId(), name: z.name, stundensatz: null }; x.kunden.push(e); }
+      if (v > 0) e.kmPreis = v; else delete e.kmPreis;
     }),
   });
   const kennzahl = (label, wert) => el('div', {}, [el('div', { class: 'kunden-klein' }, label), el('div', { class: 'kunden-wert zahl' }, wert)]);
@@ -136,6 +149,7 @@ function kopfKarte(d, z, pruefung, kontakte) {
     !z.verknuepft && auswahlOffen === z.name ? kontaktAuswahl(z, pruefung, kontakte) : null,
     el('div', { class: 'kunden-kennzahlen' }, [
       el('div', { class: 'stapel eng' }, [el('label', { for: 'kd-satz', class: 'feld-label' }, 'Stundensatz netto'), satz]),
+      el('div', { class: 'stapel eng' }, [el('label', { for: 'kd-km', class: 'feld-label' }, 'km-Preis netto'), km]),
       kennzahl(`Umsatz ${zustand.heute().slice(0, 4)}`, euro(z.umsatz)),
       kennzahl('Ø Abweichung', prozent(z.abweichung)),
       kennzahl('Effektiv je Stunde', z.effektiv == null ? '–' : euro(z.effektiv)),

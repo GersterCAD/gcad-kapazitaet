@@ -7,6 +7,7 @@ import { leereDaten, pruefeDaten } from '../js/kern/daten.js';
 import {
   schluesselform, finde, zuordnen, zuordnungPruefen, verknuepfen, bestaetigen, kontaktIdFuer, kundenListe, belegeVon,
 } from '../js/kern/kunden.js';
+import { kmPreisVon } from '../js/kern/fahrt.js';
 
 const K = (id, name, nummer) => ({ id, name, nummer });
 const kunde = (name, nummer = '', id = '') => ({ name, nummer, lexwareKontaktId: id });
@@ -150,4 +151,19 @@ test('Kundenliste: Aufträge, offen und Belege hängen am Namen', () => {
   assert.deepEqual([b.auftraege, b.offen, b.verknuepft], [1, 140, false]);
   assert.equal(l.find((z) => z.name === 'Alpha GmbH').auftraege, 2);
   assert.deepEqual(belegeVon(d, 'Alpha GmbH').auftraege.map((p) => p.id).sort(), ['p1', 'p4']);
+});
+
+test('km-Preis je Kunde (09.12.2026) bleibt beim Verknüpfen und Zusammenlegen erhalten', () => {
+  const d = daten();
+  d.projekte.push({ ...d.projekte[0], id: 'p5', kunde: 'Alpha' });
+  // „Alpha GmbH“ ist schon verknüpft (ohne km-Preis), „Alpha“ ist eine zweite Schreibweise mit km-Preis
+  d.kunden.push({ id: 'k-id-a', name: 'Alpha GmbH', stundensatz: null, nummer: 10001, lexwareKontaktId: 'id-a' });
+  d.kunden.push({ id: 'k2', name: 'Alpha', stundensatz: 80, kmPreis: 0.9 });
+  zuordnen(d, KO);
+  const alpha = d.kunden.filter((k) => k.lexwareKontaktId === 'id-a');
+  assert.equal(alpha.length, 1);
+  assert.deepEqual([alpha[0].id, alpha[0].kmPreis, alpha[0].stundensatz], ['k-id-a', 0.9, 80]); // von der zweiten Schreibweise übernommen
+  // Das Projekt mit dem alten Namen rechnet danach mit dem km-Preis des verknüpften Kunden
+  assert.deepEqual(kmPreisVon(d, d.projekte.find((p) => p.id === 'p5')), { preis: 0.9, quelle: 'kunde' });
+  assert.equal(kundenListe(d, '2026-11-22').find((z) => z.name === 'Alpha GmbH').kmPreis, 0.9);
 });

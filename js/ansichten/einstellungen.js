@@ -550,6 +550,7 @@ function kundenSaetze(d) {
   const namen = [...new Set([...d.projekte.map((p) => p.kunde?.trim()).filter(Boolean), ...(d.kunden ?? []).map((k) => k.name)])].sort((a, b) => a.localeCompare(b, 'de'));
   return el('div', {}, [
     el('div', { class: 'label mit-abstand-gross' }, 'Stundensatz und km-Preis je Kunde · netto'),
+    el('p', { class: 'zeile-hinweis' }, ['Kundennummer und Lexware-Verknüpfung unter ', el('a', { href: '#/kunden' }, 'Projekte → Kunden'), '.']),
     namen.length ? el('div', { class: 'mit-abstand' }, namen.map((name, i) => {
       const k = (d.kunden ?? []).find((x) => x.name === name);
       const auftraege = d.projekte.filter((p) => p.kunde?.trim() === name);
