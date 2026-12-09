@@ -8,9 +8,11 @@ Design-Vorlage: Claude Design Index A vom 27.10.2026, Folge-Entwurf Index B vom 
 
 - Anweisung: `GersterCAD-Firma/01_Unternehmen/03_Unternehmensentwicklung/Kapazitaetsplanung/02_Chat-Anweisungen/26-10-27_Anweisung_Claude-Code_Kapazitaetsplanung_Index-A.pdf`
 - Entwurf (verbindlich): `…/Kapazitaetsplanung/03_Design/26-10-27_Claude-Design_Index-A/Quelle_Design-Canvas/` – `Main` = Übersicht, `Anfrage`, `Projekt`, `Einstellungen`, `Datenmodell`. Aufbau, Abstände, Farben und Texte genau so umsetzen. Die Rechenlogik in den `.dc.html` ist nur Beispiel.
-- CI-Handbuch 1.6: `GersterCAD-Firma/04_Marketing-Vertrieb/01_Marke-CI/01_CI-Handbuch/GCAD_CI-Handbuch_v1.6_2026-10-27.pdf`
+- CI-Handbuch 1.9 (21.11.2026): `GersterCAD-Firma/04_Marketing-Vertrieb/01_Marke-CI/01_CI-Handbuch/26-11-21_GCAD_CI-Handbuch_v1.9.pdf`. Die Tabelle „CI-Regeln“ unten stammt noch aus 1.6 und ist gegen 1.9 nicht abgeglichen.
 - Kopfzeile, Pillen, Labels und Statuschips sollen aussehen wie in Werk.ai (`~/werkai/renderer/styles.css`).
-- `GersterCAD-Firma` liegt unter `~/Vectorworks Cloud Services/`.
+- `GersterCAD-Firma` ist die NAS-Freigabe `/Volumes/GersterCAD-Firma` (seit dem Umzug am 29.11.2026). Die alte Ablage unter `~/Vectorworks Cloud Services/` gilt nicht mehr.
+- Chatanweisungen (gültig): `/Volumes/GersterCAD-Firma/00_Fundament/00_Chatanweisungen`. Austausch mit dem Leitstand: `00_Fundament/05_Quellen`.
+- Übergabe an den Mac Studio: `…/Kapazitaetsplanung/02_Chat-Anweisungen/26-12-08_Anweisung_Uebergabe-Kapazitaetsplanung_v1.0.md`.
 
 ## Arbeitsregeln
 
@@ -81,7 +83,7 @@ Design-Vorlage: Claude Design Index A vom 27.10.2026, Folge-Entwurf Index B vom 
 - `js/kern/ics.js`: ICS lesen (Zeitzonen über `Intl`, Serien DAILY/WEEKLY/MONTHLY/YEARLY mit INTERVAL, COUNT, UNTIL, BYDAY, BYMONTHDAY, EXDATE, geänderte Einzeltermine; „frei“ und abgesagte Termine fallen weg) und Meilensteine schreiben (ganztägig, VALARM um 9 Uhr, UID `<id>@kapazitaet.gerster-cad.de`, steigende SEQUENCE).
 - Termine in `kalender.json`: `{ uid, kalender, titel, ganztaegig, start, ende }`, zeitgebundene in UTC (ISO), ganztägige als Datum mit exklusivem Ende. Serientermine: `uid|YYYYMMDDTHHMM`.
 - `js/github.js`: Zugang (Repo + Fine-grained-Token) nur lokal in `meta.github`, lehnt öffentliche Repos ab. `js/kalender.js`: holt `kalender.json` beim Start, alle 15 Minuten und beim Zurückkehren, speichert sie lokal (`meta.kalender`), nicht in den Kapazitätsdaten. Zum Ausprobieren auch als Datei ladbar.
-- Kostenloser GitHub-Plan: 2.000 Action-Minuten im Monat für private Repos – deshalb läuft die Action nur Mo–Sa 6–21 Uhr.
+- Kostenloser GitHub-Plan: 2.000 Action-Minuten im Monat für private Repos – deshalb läuft die Action nur Mo–Sa 6–21 Uhr, alle 2 Stunden (so im privaten Repo seit 02.12.2026).
 
 ## Abgleich zwischen Geräten (Schritt 8)
 
@@ -117,7 +119,7 @@ Design-Vorlage: Claude Design Index A vom 27.10.2026, Folge-Entwurf Index B vom 
   - Nur drei Arten: `rechnung` (POST /v1/invoices), `angebot` (POST /v1/quotations), `kontakte`. Immer ohne `finalize` → nur Entwürfe. Die Nutzlast wird in der Action aus erlaubten Feldern neu gebaut (`rechnungNutzlast`, `angebotNutzlast`), Datum in deutscher Zeit, Leistungszeitraum als `serviceperiod`. Fehler werden übersetzt, der Originaltext steht unter „Details“.
   - `js/lexware.js`: Aufträge ablegen, alle 15 s nach dem Ergebnis schauen (offene Aufträge in `meta.lexware`, überleben Neuladen), Kontakt-ID über den Kundennamen (`lexwareKontaktId` am Kunden geht vor). Mit Beispieldaten aus. Der API-Schlüssel kommt nie in die App (Abweichung vom Entwurf, dort Eingabefeld).
   - Kopfzeile: „Kalender · Lexware“ mit einem Punkt, rot bei Lexware-Fehler. Einstellungen: Karte „Lexware Office verbinden“ mit „Verbindung prüfen“ (= Auftrag `kontakte`).
-  - Anleitung für Joachim: `Kapazitaetsplanung/04_Anleitungen/26-10-28_Anleitung_Lexware-Office-verbinden.pdf`. Tests: `tests/lexware.test.js` (mit nachgebautem fetch).
+  - Anleitung für Joachim: `Kapazitaetsplanung/04_Anleitungen/26-11-09_Anleitung_Kapazitaet-Neustart.pdf`, Abschnitt 6 „Lexware Office verbinden“ (die alte Einzelanleitung vom 28.10. liegt in `04_Anleitungen/zu_loeschen/`). Tests: `tests/lexware.test.js` (mit nachgebautem fetch).
 - **Vorabzug** (`#/projekte/<id>/vorabzug`, 08.12.2026): `rechnungSeite(id, { vorabzug: true })` – gleiche Vorschau mit „Stunden gesamt“, nur „Drucken / PDF“ (kopiert die Vorschau in `.druckblatt`, Druck-CSS blendet `#app` aus). Legt nichts an, nichts an Lexware. Abweichung dokumentiert.
 - Deeplink nach Lexware: `https://app.lexoffice.de/permalink/<invoices|quotations>/edit/<id>` (in `lexware.link()`).
 
@@ -153,7 +155,7 @@ Reihenfolge: 1. Nachtrag beim Timer + Wochenstart/-abschluss · 2. Zahlungen aus
 ## Sicherheit (Anweisung 09.11.2026, Teil B)
 
 - **App-Sperre mit PIN** (`js/kern/pin.js`, `js/sperre.js`, `js/ansichten/sperre.js`, Karte in den Einstellungen): je Gerät, 6–12 Ziffern. Ist sie an, liegt der GitHub-Token nur im Tresor (`meta.sperre`, PBKDF2 600.000 Runden + AES-GCM), `meta.github` hat dann nur `{ repo, gesichert: true }`. Sperrt nach 5/15/30/60 Min. ohne Nutzung (Standard 30) und spätestens einmal am Tag, nicht bei jedem Start: Bis dahin liegt der nicht auslesbare Schlüssel in `meta.sperreSitzung`. Gesperrt zeigt `zeigen()` nur den Sperrbildschirm, Hintergrundabgleiche und Kurzbefehle warten. Ab 5 Fehlversuchen Wartezeit. „PIN vergessen“ löscht Zugang und alle Daten des Geräts (das private Repo bleibt). Die Planungsdaten im Browser sind nicht verschlüsselt.
-- **Action-Code festgenagelt:** `daten-repo/lexware.yml` und `kalender.yml` holen dieses Repo mit `ref:` auf einen geprüften Commit, `actions/checkout` und `setup-node` auf Commit-SHA. Ändert sich `daten-repo/*.mjs` oder `js/kern/ics.js`, muss `ref:` in beiden Dateien nachgezogen und im privaten Repo aktualisiert werden – nur nach Joachims Freigabe.
+- **Action-Code festgenagelt:** `daten-repo/lexware.yml` und `kalender.yml` holen dieses Repo mit `ref:` auf einen geprüften Commit, `actions/checkout` (v6.1.0) und `setup-node` (v6.5.0) auf Commit-SHA, beide laufen mit Node 24, die Skripte auch (`node-version: 24`). Neue Action-Versionen nur mit SHA eintragen und in beiden Repos gleich halten. Ändert sich `daten-repo/*.mjs` oder `js/kern/ics.js`, muss `ref:` in beiden Dateien nachgezogen und im privaten Repo aktualisiert werden – nur nach Joachims Freigabe.
 
 ## Index B nachziehen (ab 21.11.2026)
 
@@ -181,7 +183,7 @@ Reihenfolge: 1. Nachtrag beim Timer + Wochenstart/-abschluss · 2. Zahlungen aus
 - Schrift: Inter als woff2 in `schrift/` (OFL), nicht von Google laden. Bildzeichen in `bilder/`.
 - Lokal starten: `python3 -m http.server 8130` im Repo, dann http://localhost:8130.
 
-## CI-Regeln (CI 1.6)
+## CI-Regeln (aus CI 1.6, gegen 1.9 noch nicht abgeglichen)
 
 | Rolle | Wert | Einsatz |
 |---|---|---|
