@@ -92,7 +92,7 @@ export function rechnungsZeilen(daten, projektId, { von, bis, art, nur } = {}) {
     const beschreibung = [pos.join(', '), g.notizen.join('; ')].filter(Boolean).join(' · ');
     return { datum: g.datum, stunden, satz, betrag: satz ? runde(stunden * satz) : null, text: teile.join(' · '), titel, beschreibung, positionen: g.positionen, eintraege: g.eintraege };
   });
-  return [...arbeit, ...fahrtZeilen(daten, alle, satz)].sort((a, b) => a.datum.localeCompare(b.datum) || rang(a) - rang(b));
+  return [...arbeit, ...fahrtZeilen(daten, alle, satz, p)].sort((a, b) => a.datum.localeCompare(b.datum) || rang(a) - rang(b));
 }
 
 const rang = (z) => (z.fahrt === 'km' ? 2 : z.fahrt === 'zeit' ? 1 : 0);
@@ -101,7 +101,7 @@ const rang = (z) => (z.fahrt === 'km' ? 2 : z.fahrt === 'zeit' ? 1 : 0);
  * Fahrt als eigene Rechnungszeilen, je Tag und Art eine Zeile (Buchen von Hand, 09.12.2026):
  * Fahrzeit = Stunden × Stundensatz, Kilometer = km × km-Preis (auch bei Pauschal-Aufträgen ein Betrag).
  */
-export function fahrtZeilen(daten, eintraege, satz) {
+export function fahrtZeilen(daten, eintraege, satz, p) {
   const gruppen = new Map();
   for (const z of eintraege.filter((x) => x.fahrt === 'zeit' || x.fahrt === 'km')) {
     const k = `${z.datum}|${z.fahrt}`;
@@ -110,7 +110,7 @@ export function fahrtZeilen(daten, eintraege, satz) {
     if (z.fahrt === 'km') g.km += z.km ?? 0; else g.stunden += z.stunden;
     g.eintraege.push(z.id);
   }
-  const preis = kmPreis(daten);
+  const preis = kmPreis(daten, p);
   return [...gruppen.values()].map((g) => {
     const tag = tagKurz(ausText(g.datum));
     if (g.fahrt === 'km') {
@@ -138,5 +138,6 @@ export const offeneStunden = (daten, projektId) => runde(
 export function offeneKm(daten, projektId) {
   const liste = daten.zeiteintraege.filter((z) => z.projektId === projektId && offen(z) && z.fahrt === 'km' && z.km > 0);
   const km = liste.reduce((s, z) => s + z.km, 0);
-  return { km, betrag: runde(km * kmPreis(daten)), eintraege: liste.map((z) => z.id) };
+  const p = daten.projekte.find((x) => x.id === projektId);
+  return { km, betrag: runde(km * kmPreis(daten, p)), eintraege: liste.map((z) => z.id) };
 }

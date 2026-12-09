@@ -15,7 +15,7 @@ import { timerKarte } from './zeitstopper.js';
 import { eintragBearbeiten, minutenAus, runden, STANDARD_RUNDUNG } from '../kern/timer.js';
 import { rechnungenVon } from '../kern/rechnung.js';
 import { rechnungsZeilen, ZUSAMMENFASSEN, STANDARD_ZUSAMMENFASSEN, abrechnungUeberblick, euro, stundensatz } from '../kern/abrechnung.js';
-import { buchungEintraege, kmPreis, fahrtText, FAHRT_ART } from '../kern/fahrt.js';
+import { buchungEintraege, kmPreisVon, fahrtText, FAHRT_ART } from '../kern/fahrt.js';
 
 const PLAN_CHIP = { imPlan: ['gruen', 'im Plan'], knapp: ['gelb', 'knapp'], zuSpaet: ['rot', 'zu spät'] };
 
@@ -44,7 +44,7 @@ export function erinnerungText(tage = []) {
 let seite = { projektId: null };
 function seitenZustand(id) {
   if (seite.projektId !== id) {
-    seite = { projektId: id, pos: null, stunden: 1, datum: null, datumOffen: false, meilensteinOffen: null, letzteBuchung: null, eintragOffen: null, eintragFehler: '', alleBuchungen: false, notiz: '', fahrtArt: 'keine', fahrtH: 1, km: '' };
+    seite = { projektId: id, pos: null, stunden: 1, datum: null, datumOffen: false, meilensteinOffen: null, letzteBuchung: null, eintragOffen: null, eintragFehler: '', alleBuchungen: false, notiz: '', fahrtArt: 'keine', fahrtH: 1, km: '', vonBis: false, von: '', bis: '' };
   }
   return seite;
 }
@@ -361,9 +361,26 @@ function zeitBuchen(d, p, s) {
   }
 
   const kmZahl = () => Math.round(Number(String(s.km).replace(',', '.')) || 0);
+  // von–bis: Stunden mit der Timer-Rundung (Einstellungen), wie beim Ändern einer Buchung
+  const stufe = d.einstellungen.timerRundung ?? STANDARD_RUNDUNG;
+  const spanne = () => {
+    const a = minutenAus(s.von), b = minutenAus(s.bis);
+    return a != null && b != null && b > a ? { minuten: b - a, stunden: runden(b - a, stufe) } : null;
+  };
   const buchen = () => {
     const fahrt = { art: s.fahrtArt, stunden: s.fahrtH, km: kmZahl() };
-    const neu = buchungEintraege({ datum, projektId: p.id, positionNr: s.pos, stunden: s.stunden, notiz: s.notiz, fahrt });
+    let stunden = s.stunden, von = null, bis = null;
+    if (s.vonBis) {
+      const sp = spanne();
+      if (!sp) {
+        s.letzteBuchung = null;
+        meldung.className = 'meldung rot';
+        meldung.textContent = 'Trag von und bis ein. Bis muss nach von liegen.';
+        return;
+      }
+      ({ stunden } = sp); von = s.von; bis = s.bis;
+    }
+    const neu = buchungEintraege({ datum, projektId: p.id, positionNr: s.pos, stunden, von, bis, notiz: s.notiz, fahrt });
     const zusammen = neu.reduce((a, z) => a + z.stunden, 0);
     const schonHeute = d.zeiteintraege.filter((z) => z.datum === datum).reduce((a, z) => a + z.stunden, 0);
     if (schonHeute + zusammen > 24) {
@@ -373,18 +390,41 @@ function zeitBuchen(d, p, s) {
       return;
     }
     const f = neu.find((z) => z.fahrt);
-    s.letzteBuchung = { ids: neu.map((z) => z.id), stunden: s.stunden, positionNr: s.pos, fahrt: f ? (f.fahrt === 'km' ? `${f.km} km` : `${zahlText(f.stunden)} h Fahrzeit`) : '' };
-    s.notiz = ''; s.km = ''; s.fahrtArt = 'keine';
+    s.letzteBuchung = { ids: neu.map((z) => z.id), stunden, positionNr: s.pos, fahrt: f ? (f.fahrt === 'km' ? `${f.km} km` : `${zahlText(f.stunden)} h Fahrzeit`) : '' };
+    s.notiz = ''; s.km = ''; s.fahrtArt = 'keine'; s.von = ''; s.bis = '';
     zustand.aendern((x) => { x.zeiteintraege.push(...neu); });
   };
 
+  const dauerText = (min) => `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+  const spanneHinweis = el('div', { class: 'zeile-hinweis ohne-abstand zahl' });
+  const spanneText = () => {
+    const sp = spanne();
+    spanneHinweis.textContent = sp
+      ? `${dauerText(sp.minuten)} · gebucht ${zahlText(sp.stunden, 2)} h${Math.abs(sp.stunden * 60 - sp.minuten) > 0.5 ? ` (gerundet auf ${stufe} Min.)` : ''}`
+      : `Gebucht wird auf ${stufe} Minuten gerundet, wie beim Zeitstopper.`;
+  };
+  spanneText();
+  const zeitFeld = (key, label) => el('label', { class: 'feldgruppe' }, [
+    el('span', { class: 'feld-label' }, label),
+    el('input', { class: 'feld zahl', type: 'time', value: s[key], 'aria-label': label, 'data-fokus': `buchung-${key}`, oninput: (e) => { s[key] = e.target.value; spanneText(); } }),
+  ]);
+  const stundenTeil = s.vonBis
+    ? el('div', { class: 'stapel' }, [el('div', { class: 'feldpaar' }, [zeitFeld('von', 'von'), zeitFeld('bis', 'bis')]), spanneHinweis])
+    : el('div', { role: 'group', 'aria-labelledby': 'l-std' }, [stepper({
+        wert: [zahlText(s.stunden), el('span', { class: 'einheit' }, 'h')], breit: true, fokus: 'buchung',
+        minus: () => { s.stunden = Math.max(0.5, s.stunden - 0.5); zustand.neuZeichnen(); },
+        plus: () => { s.stunden = Math.min(12, s.stunden + 0.5); zustand.neuZeichnen(); },
+        minusLabel: 'Eine halbe Stunde weniger', plusLabel: 'Eine halbe Stunde mehr',
+      })]);
+
   // Fahrt: keine · Fahrzeit (Stunden zum Stundensatz) · Kilometer (km × km-Preis)
   const satz = p.abrechnungsart === 'pauschal' ? null : stundensatz(d, p).satz;
-  const preisKm = kmPreis(d);
+  const { preis: preisKm, quelle: kmQuelle } = kmPreisVon(d, p);
+  const kmVon = kmQuelle === 'kunde' ? ` (Preis für ${p.kunde.trim()})` : '';
   const kmHinweis = el('div', { class: 'zeile-hinweis ohne-abstand zahl' });
   const kmHinweisText = () => {
     const km = kmZahl();
-    kmHinweis.textContent = km > 0 ? `${km} km × ${euro(preisKm)} = ${euro(km * preisKm)} · eigene Zeile auf der Rechnung` : `${euro(preisKm)} je km · eigene Zeile auf der Rechnung`;
+    kmHinweis.textContent = km > 0 ? `${km} km × ${euro(preisKm)}${kmVon} = ${euro(km * preisKm)} · eigene Zeile auf der Rechnung` : `${euro(preisKm)} je km${kmVon} · eigene Zeile auf der Rechnung`;
   };
   kmHinweisText();
   const kmFeld = el('input', {
@@ -433,19 +473,19 @@ function zeitBuchen(d, p, s) {
       ]) : null,
       el('div', { class: 'feldgruppe trenner-oben' }, [
         el('div', { class: 'knopfreihe eng zwischen' }, [
-          el('span', { id: 'l-std', class: 'feld-label' }, `Stunden · ${tagText}`),
+          el('span', { id: 'l-std', class: 'feld-label' }, `${s.vonBis ? 'Zeit' : 'Stunden'} · ${tagText}`),
           el('button', {
             type: 'button', class: 'textknopf', 'aria-expanded': String(s.datumOffen), 'data-fokus': 'buchung-tag',
             onclick: () => { s.datumOffen = !s.datumOffen; zustand.neuZeichnen(); },
           }, s.datumOffen ? 'fertig' : 'anderer Tag'),
         ]),
         s.datumOffen ? datumFeld : null,
-        el('div', { role: 'group', 'aria-labelledby': 'l-std' }, [stepper({
-          wert: [zahlText(s.stunden), el('span', { class: 'einheit' }, 'h')], breit: true, fokus: 'buchung',
-          minus: () => { s.stunden = Math.max(0.5, s.stunden - 0.5); zustand.neuZeichnen(); },
-          plus: () => { s.stunden = Math.min(12, s.stunden + 0.5); zustand.neuZeichnen(); },
-          minusLabel: 'Eine halbe Stunde weniger', plusLabel: 'Eine halbe Stunde mehr',
-        })]),
+        // Stunden oder von–bis (Joachims Wunsch 09.12.2026)
+        el('div', { class: 'wahlreihe', role: 'group', 'aria-label': 'Zeit eingeben als' }, [
+          wahlPille('Stunden', !s.vonBis, () => { s.vonBis = false; zustand.neuZeichnen(); }, { fokus: 'eingabe-stunden' }),
+          wahlPille('von–bis', s.vonBis, () => { s.vonBis = true; zustand.neuZeichnen(); }, { fokus: 'eingabe-vonbis' }),
+        ]),
+        stundenTeil,
         el('label', { class: 'feldgruppe' }, [
           el('span', { class: 'feld-label' }, 'Notiz'),
           el('input', {

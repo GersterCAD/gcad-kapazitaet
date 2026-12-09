@@ -12,18 +12,30 @@ export const FAHRT_ART = [
   { id: 'km', name: 'Kilometer' },
 ];
 
-/** km-Preis für Rechnungen: eigener Wert, sonst der km-Satz aus der Nachkalkulation, sonst 0,30 € */
-export const kmPreis = (daten) => daten.einstellungen.kmPreisRechnung ?? daten.einstellungen.nachkalk?.kmSatz ?? 0.3;
+export const STANDARD_KM_PREIS = 0.3;
+
+/**
+ * km-Preis auf der Rechnung (Joachims Wunsch 09.12.2026: Standard + Preis je Kunde, z. B. 0,90 €, wenn die Fahrzeit drinsteckt).
+ * Kunde vor Standard (Einstellungen → Abrechnung) vor km-Satz der Nachkalkulation. Ergebnis: { preis, quelle: 'kunde' | 'standard' }
+ */
+export function kmPreisVon(daten, p) {
+  const k = p?.kunde ? (daten.kunden ?? []).find((x) => x.name === p.kunde.trim()) : null;
+  if (k?.kmPreis > 0) return { preis: k.kmPreis, quelle: 'kunde' };
+  return { preis: daten.einstellungen.kmPreis ?? daten.einstellungen.nachkalk?.kmSatz ?? STANDARD_KM_PREIS, quelle: 'standard' };
+}
+
+/** km-Preis als Zahl (siehe kmPreisVon) */
+export const kmPreis = (daten, p) => kmPreisVon(daten, p).preis;
 
 /**
  * Zeiteinträge für eine Buchung von Hand (ändert nichts).
- * b: { datum, projektId, positionNr, stunden, notiz, fahrt: { art: 'keine' | 'zeit' | 'km', stunden, km } }
+ * b: { datum, projektId, positionNr, stunden, von?, bis?, notiz, fahrt: { art: 'keine' | 'zeit' | 'km', stunden, km } }
  * Ergebnis: [Haupteintrag, Fahrt?] – leere Arbeitszeit (0 h) fällt weg, damit man auch nur eine Fahrt buchen kann.
  */
 export function buchungEintraege(b) {
   const basis = { datum: b.datum, projektId: b.projektId, positionNr: b.positionNr ?? null };
   const liste = [];
-  if (b.stunden > 0) liste.push({ id: neueId(), ...basis, stunden: b.stunden, notiz: (b.notiz ?? '').trim() });
+  if (b.stunden > 0) liste.push({ id: neueId(), ...basis, stunden: b.stunden, ...(b.von && b.bis ? { von: b.von, bis: b.bis } : {}), notiz: (b.notiz ?? '').trim() });
   const f = b.fahrt ?? {};
   if (f.art === 'zeit' && f.stunden > 0) liste.push({ id: neueId(), ...basis, stunden: f.stunden, notiz: '', fahrt: 'zeit' });
   if (f.art === 'km' && f.km > 0) liste.push({ id: neueId(), ...basis, stunden: 0, km: Math.round(f.km), notiz: '', fahrt: 'km' });

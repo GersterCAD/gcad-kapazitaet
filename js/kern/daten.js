@@ -127,6 +127,7 @@ export function pruefeDaten(roh) {
   if (!Array.isArray(e.angebotZulagen)) e.angebotZulagen = basis.einstellungen.angebotZulagen;
   if (!Array.isArray(e.angebotAufgabenTypen)) e.angebotAufgabenTypen = basis.einstellungen.angebotAufgabenTypen;
   zahl(e.angebotGewinnProzent, 'Standard-Gewinnzuschlag', 0, 1000, fehler);
+  if (e.kmPreis != null) zahl(e.kmPreis, 'km-Preis', 0, 100, fehler);
   e.nachkalk = { ...basis.einstellungen.nachkalk, ...(e.nachkalk ?? {}) };
   for (const [k, n] of [['zielSatz', 'Ziel-Stundensatz'], ['selbstkosten', 'Selbstkostensatz'], ['jahresstunden', 'Jahresstunden'], ['kmSatz', 'km-Satz']]) {
     if (e.nachkalk[k] != null) zahl(e.nachkalk[k], n, 0, 100000, fehler);
@@ -170,6 +171,7 @@ export function pruefeDaten(roh) {
     const wo = `Kunde ${i + 1}${k?.name ? ` (${k.name})` : ''}`;
     if (!k?.id || !k?.name) fehler.push(`${wo}: ID oder Name fehlt.`);
     if (k?.stundensatz != null) zahl(k.stundensatz, `${wo}: Stundensatz`, 0, 10000, fehler);
+    if (k?.kmPreis != null) zahl(k.kmPreis, `${wo}: km-Preis`, 0, 100, fehler);
   });
   d.projekte.forEach((p) => {
     if (p.abrechnungsart && !['stunden', 'pauschal'].includes(p.abrechnungsart)) fehler.push(`Projekt ${p.name}: Abrechnungsart „${p.abrechnungsart}“ unbekannt.`);

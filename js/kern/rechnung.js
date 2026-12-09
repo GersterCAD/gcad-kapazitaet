@@ -104,7 +104,7 @@ export function rechnungBerechnen(daten, projektId, opts = {}) {
       }
       // Kilometer kommen auch bei Pauschal dazu (Fahrzeit steckt im Pauschalpreis)
       const km = daten.zeiteintraege.filter((z) => z.projektId === projektId && offen(z) && z.fahrt === 'km');
-      for (const x of fahrtZeilen(daten, km, null)) zeilen.push({ titel: x.titel, beschreibung: x.beschreibung, menge: x.menge, einheit: 'km', preis: x.preis, datum: x.datum });
+      for (const x of fahrtZeilen(daten, km, null, p)) zeilen.push({ titel: x.titel, beschreibung: x.beschreibung, menge: x.menge, einheit: 'km', preis: x.preis, datum: x.datum });
       for (const r of abschlaege(daten, projektId)) {
         zeilen.push({ titel: `abzüglich ${r.titel ?? 'Abschlag'}`, beschreibung: `vom ${tm(r.erstellt)}`, menge: 1, einheit: 'Pauschal', preis: -r.netto });
       }
@@ -195,7 +195,7 @@ export function offenUebersicht(daten, heute) {
     }
     if (!eintraege.length) continue;
     const { satz } = stundensatz(daten, p);
-    const kmP = kmPreis(daten);
+    const kmP = kmPreis(daten, p);
     const geld = (z) => (z.fahrt === 'km' ? (z.km ?? 0) * kmP : z.stunden * (satz ?? 0));
     const h = eintraege.reduce((s, z) => s + z.stunden, 0);
     const betrag = eintraege.reduce((s, z) => s + geld(z), 0);

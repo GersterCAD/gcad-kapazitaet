@@ -23,6 +23,7 @@ import { ZAHLUNGSZIEL_TAGE, zahlungsziel } from '../kern/einnahmen.js';
 import { jahresziel } from '../kern/jahresziel.js';
 import { kalenderFragt } from '../kern/terminbuchung.js';
 import { kurzbefehlAdresse } from '../stoppuhr.js';
+import { kmPreis } from '../kern/fahrt.js';
 import { ausText, alsText, plusTage, tagKurz, tagLang } from '../kern/datum.js';
 
 const ANLASS = { export: 'beim Export', import: 'vor dem Import', wiederherstellen: 'vor dem Wiederherstellen', loeschen: 'vor dem Löschen', abgleich: 'vor dem Abgleich' };
@@ -394,6 +395,7 @@ function abrechnungKarte(d) {
           wahlPille(`${t} Tage`, t === zahlungsziel(d), () => setze((e) => { e.zahlungszielTage = t; }), { fokus: `ziel-${t}` }))),
       ]),
     ]),
+    kmPreisZeile(d, setze),
     kundenSaetze(d),
     el('div', { class: 'label mit-abstand-gross', id: 'l-zulagen' }, 'Zulagen für neue Angebote'),
     el('p', { class: 'zeile-hinweis' }, 'Wie im Kalkulator. Jedes neue Angebot startet damit, im Angebot änderst du sie einzeln.'),
@@ -402,6 +404,18 @@ function abrechnungKarte(d) {
     el('p', { class: 'zeile-hinweis' }, 'Wie im Kalkulator: Minuten je Stück. Im Angebot änderst du sie einzeln.'),
     el('div', { class: 'mit-abstand-mittel', role: 'group', 'aria-labelledby': 'l-atypen' }, aufgabenTypenEditor(d.einstellungen.angebotAufgabenTypen ?? [], (fn) => setze((e) => { e.angebotAufgabenTypen ??= []; fn(e.angebotAufgabenTypen); }), { prefix: 'eat' })),
     gewinnZeile(d, setze),
+  ]);
+}
+
+// km-Preis auf Rechnungen: Standard, je Kunde abweichend (unten bei den Kunden)
+function kmPreisZeile(d, setze) {
+  const f = el('input', {
+    class: 'feld zahl satzfeld', type: 'number', min: '0', step: '0.01', inputmode: 'decimal', value: kmPreis(d).toFixed(2), 'aria-label': 'Kilometerpreis auf Rechnungen in Euro', 'data-fokus': 'e-kmpreis',
+    onchange: () => setze((e) => { const x = Number(f.value.replace(',', '.')); e.kmPreis = Number.isFinite(x) && x >= 0 ? Math.round(x * 100) / 100 : null; }),
+  });
+  return el('div', { class: 'zeile ohne-linie umbruch' }, [
+    el('div', { class: 'fuellung' }, [el('div', { class: 'zeile-titel' }, 'Kilometerpreis auf Rechnungen'), el('div', { class: 'zeile-hinweis' }, 'Standard für alle Kunden. Abweichende Preise trägst du unten beim Kunden ein.')]),
+    el('div', { class: 'knopfreihe eng nowrap' }, [f, el('span', { class: 'zeile-text' }, '€/km')]),
   ]);
 }
 
@@ -535,14 +549,14 @@ function lexwareKarte(d) {
 function kundenSaetze(d) {
   const namen = [...new Set([...d.projekte.map((p) => p.kunde?.trim()).filter(Boolean), ...(d.kunden ?? []).map((k) => k.name)])].sort((a, b) => a.localeCompare(b, 'de'));
   return el('div', {}, [
-    el('div', { class: 'label mit-abstand-gross' }, 'Stundensatz je Kunde · netto'),
+    el('div', { class: 'label mit-abstand-gross' }, 'Stundensatz und km-Preis je Kunde · netto'),
     namen.length ? el('div', { class: 'mit-abstand' }, namen.map((name, i) => {
       const k = (d.kunden ?? []).find((x) => x.name === name);
       const auftraege = d.projekte.filter((p) => p.kunde?.trim() === name);
       const eigene = auftraege.filter((p) => p.abrechnungsart === 'pauschal' || p.stundensatz > 0).length;
       const feld = el('input', {
         class: 'feld zahl satzfeld', type: 'number', min: '0', step: '0.01', inputmode: 'decimal', value: k?.stundensatz ?? '',
-        placeholder: '€/h', 'aria-label': `Stundensatz ${name} in Euro`, 'data-fokus': `satz-${i}`,
+        placeholder: '–', 'aria-label': `Stundensatz ${name} in Euro`, 'data-fokus': `satz-${i}`,
         onchange: () => zustand.aendern((x) => {
           x.kunden ??= [];
           const v = feld.value === '' ? null : Math.round(Number(feld.value) * 100) / 100;
@@ -551,12 +565,24 @@ function kundenSaetze(d) {
           e.stundensatz = v > 0 ? v : null;
         }),
       });
-      return el('div', { class: 'zeile schmal' }, [
+      // leer = Standard-km-Preis
+      const km = el('input', {
+        class: 'feld zahl satzfeld', type: 'number', min: '0', step: '0.01', inputmode: 'decimal', value: k?.kmPreis ?? '',
+        placeholder: kmPreis(d).toFixed(2).replace('.', ','), 'aria-label': `km-Preis ${name} in Euro, leer = Standard`, 'data-fokus': `km-${i}`,
+        onchange: () => zustand.aendern((x) => {
+          x.kunden ??= [];
+          const v = km.value === '' ? null : Math.round(Number(km.value) * 100) / 100;
+          let e = x.kunden.find((y) => y.name === name);
+          if (!e) { e = { id: neueId(), name, stundensatz: null }; x.kunden.push(e); }
+          if (v > 0) e.kmPreis = v; else delete e.kmPreis;
+        }),
+      });
+      return el('div', { class: 'zeile schmal umbruch' }, [
         el('div', { class: 'fuellung' }, [
           el('div', { class: 'zeile-titel' }, name),
-          el('div', { class: 'zeile-hinweis' }, `${auftraege.length} ${auftraege.length === 1 ? 'Auftrag' : 'Aufträge'}${eigene ? ` · ${eigene} mit eigenem Satz oder pauschal` : ''}${k?.stundensatz ? ` · ${euro(k.stundensatz)}/h` : ''}`),
+          el('div', { class: 'zeile-hinweis' }, `${auftraege.length} ${auftraege.length === 1 ? 'Auftrag' : 'Aufträge'}${eigene ? ` · ${eigene} mit eigenem Satz oder pauschal` : ''}${k?.stundensatz ? ` · ${euro(k.stundensatz)}/h` : ''}${k?.kmPreis ? ` · ${euro(k.kmPreis)}/km` : ''}`),
         ]),
-        feld,
+        el('div', { class: 'knopfreihe eng nowrap' }, [feld, el('span', { class: 'zeile-text sekundaer' }, '€/h'), km, el('span', { class: 'zeile-text sekundaer' }, '€/km')]),
       ]);
     })) : el('p', { class: 'zeile-hinweis' }, 'Noch keine Kunden. Sie erscheinen hier, sobald ein Projekt einen Kunden hat.'),
   ]);
