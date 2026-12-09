@@ -6,6 +6,13 @@
 
 import { neueId } from './daten.js';
 
+// Art der Leistung: Besprechungen stehen auf der Rechnung immer in eigener Zeile (Joachims Wunsch 09.12.2026)
+export const LEISTUNG_ART = [
+  { id: 'planung', name: 'Planung', titel: 'Planungsleistung' },
+  { id: 'besprechung', name: 'Besprechung', titel: 'Besprechung' },
+];
+export const leistungArt = (z) => (z?.art === 'besprechung' ? 'besprechung' : 'planung');
+
 export const FAHRT_ART = [
   { id: 'keine', name: 'Keine' },
   { id: 'zeit', name: 'Fahrzeit' },
@@ -29,13 +36,13 @@ export const kmPreis = (daten, p) => kmPreisVon(daten, p).preis;
 
 /**
  * Zeiteinträge für eine Buchung von Hand (ändert nichts).
- * b: { datum, projektId, positionNr, stunden, von?, bis?, notiz, fahrt: { art: 'keine' | 'zeit' | 'km', stunden, km } }
+ * b: { datum, projektId, positionNr, stunden, von?, bis?, notiz, art?: 'planung' | 'besprechung', fahrt: { art: 'keine' | 'zeit' | 'km', stunden, km } }
  * Ergebnis: [Haupteintrag, Fahrt?] – leere Arbeitszeit (0 h) fällt weg, damit man auch nur eine Fahrt buchen kann.
  */
 export function buchungEintraege(b) {
   const basis = { datum: b.datum, projektId: b.projektId, positionNr: b.positionNr ?? null };
   const liste = [];
-  if (b.stunden > 0) liste.push({ id: neueId(), ...basis, stunden: b.stunden, ...(b.von && b.bis ? { von: b.von, bis: b.bis } : {}), notiz: (b.notiz ?? '').trim() });
+  if (b.stunden > 0) liste.push({ id: neueId(), ...basis, stunden: b.stunden, ...(b.von && b.bis ? { von: b.von, bis: b.bis } : {}), ...(b.art === 'besprechung' ? { art: 'besprechung' } : {}), notiz: (b.notiz ?? '').trim() });
   const f = b.fahrt ?? {};
   if (f.art === 'zeit' && f.stunden > 0) liste.push({ id: neueId(), ...basis, stunden: f.stunden, notiz: '', fahrt: 'zeit' });
   if (f.art === 'km' && f.km > 0) liste.push({ id: neueId(), ...basis, stunden: 0, km: Math.round(f.km), notiz: '', fahrt: 'km' });

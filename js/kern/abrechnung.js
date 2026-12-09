@@ -3,7 +3,7 @@
 
 import { ausText, tagLang, tagKurz } from './datum.js';
 import { ist } from './daten.js';
-import { kmPreis } from './fahrt.js';
+import { kmPreis, leistungArt } from './fahrt.js';
 
 export const ZUSAMMENFASSEN = [
   { id: 'tag', name: 'je Tag', text: 'Eine Zeile je Tag und Projekt' },
@@ -69,8 +69,10 @@ export function rechnungsZeilen(daten, projektId, { von, bis, art, nur } = {}) {
 
   const gruppen = new Map();
   for (const z of eintraege) {
-    const schluessel = art === 'einzeln' ? z.id : art === 'tagPosition' ? `${z.datum}|${z.positionNr ?? ''}` : z.datum;
-    if (!gruppen.has(schluessel)) gruppen.set(schluessel, { datum: z.datum, stunden: 0, positionen: [], notizen: [], eintraege: [], zeiten: [] });
+    // Besprechungen nie mit Planungsleistung zusammenfassen
+    const la = leistungArt(z);
+    const schluessel = art === 'einzeln' ? z.id : art === 'tagPosition' ? `${z.datum}|${la}|${z.positionNr ?? ''}` : `${z.datum}|${la}`;
+    if (!gruppen.has(schluessel)) gruppen.set(schluessel, { datum: z.datum, leistung: la, stunden: 0, positionen: [], notizen: [], eintraege: [], zeiten: [] });
     const g = gruppen.get(schluessel);
     g.stunden += z.stunden;
     if (z.positionNr != null && !g.positionen.includes(z.positionNr)) g.positionen.push(z.positionNr);
@@ -82,20 +84,23 @@ export function rechnungsZeilen(daten, projektId, { von, bis, art, nur } = {}) {
 
   const arbeit = [...gruppen.values()].map((g) => {
     const teile = [tagLang(ausText(g.datum))];
+    const bespr = g.leistung === 'besprechung';
+    if (bespr) teile.push('Besprechung');
+    const wort = bespr ? 'Besprechung' : 'Planungsleistung';
     const pos = g.positionen.map(posName).filter(Boolean);
     if (pos.length) teile.push(pos.join(', '));
     if (art === 'einzeln' && g.zeiten.length) teile.push(g.zeiten.join(', '));
     if (g.notizen.length) teile.push(g.notizen.join('; '));
     const stunden = runde(g.stunden);
     // Für Lexware: Leistung „Planungsleistung Fr 23.10.“, darunter Positionen und Notizen (Rechnung.dc.html)
-    const titel = art === 'einzeln' && g.zeiten.length ? `Planungsleistung ${tagKurz(ausText(g.datum))} ${g.zeiten.join(', ')}` : `Planungsleistung ${tagKurz(ausText(g.datum))}`;
+    const titel = art === 'einzeln' && g.zeiten.length ? `${wort} ${tagKurz(ausText(g.datum))} ${g.zeiten.join(', ')}` : `${wort} ${tagKurz(ausText(g.datum))}`;
     const beschreibung = [pos.join(', '), g.notizen.join('; ')].filter(Boolean).join(' · ');
-    return { datum: g.datum, stunden, satz, betrag: satz ? runde(stunden * satz) : null, text: teile.join(' · '), titel, beschreibung, positionen: g.positionen, eintraege: g.eintraege };
+    return { datum: g.datum, leistung: g.leistung, stunden, satz, betrag: satz ? runde(stunden * satz) : null, text: teile.join(' · '), titel, beschreibung, positionen: g.positionen, eintraege: g.eintraege };
   });
   return [...arbeit, ...fahrtZeilen(daten, alle, satz, p)].sort((a, b) => a.datum.localeCompare(b.datum) || rang(a) - rang(b));
 }
 
-const rang = (z) => (z.fahrt === 'km' ? 2 : z.fahrt === 'zeit' ? 1 : 0);
+const rang = (z) => (z.fahrt === 'km' ? 3 : z.fahrt === 'zeit' ? 2 : z.leistung === 'besprechung' ? 1 : 0);
 
 /**
  * Fahrt als eigene Rechnungszeilen, je Tag und Art eine Zeile (Buchen von Hand, 09.12.2026):

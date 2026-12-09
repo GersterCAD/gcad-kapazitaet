@@ -15,7 +15,7 @@ import { timerKarte } from './zeitstopper.js';
 import { eintragBearbeiten, minutenAus, runden, STANDARD_RUNDUNG } from '../kern/timer.js';
 import { rechnungenVon } from '../kern/rechnung.js';
 import { rechnungsZeilen, ZUSAMMENFASSEN, STANDARD_ZUSAMMENFASSEN, abrechnungUeberblick, euro, stundensatz } from '../kern/abrechnung.js';
-import { buchungEintraege, kmPreisVon, fahrtText, FAHRT_ART } from '../kern/fahrt.js';
+import { buchungEintraege, kmPreisVon, fahrtText, FAHRT_ART, LEISTUNG_ART, leistungArt } from '../kern/fahrt.js';
 
 const PLAN_CHIP = { imPlan: ['gruen', 'im Plan'], knapp: ['gelb', 'knapp'], zuSpaet: ['rot', 'zu spät'] };
 
@@ -44,7 +44,7 @@ export function erinnerungText(tage = []) {
 let seite = { projektId: null };
 function seitenZustand(id) {
   if (seite.projektId !== id) {
-    seite = { projektId: id, pos: null, stunden: 1, datum: null, datumOffen: false, meilensteinOffen: null, letzteBuchung: null, eintragOffen: null, eintragFehler: '', alleBuchungen: false, notiz: '', fahrtArt: 'keine', fahrtH: 1, km: '', vonBis: false, von: '', bis: '' };
+    seite = { projektId: id, pos: null, stunden: 1, datum: null, datumOffen: false, meilensteinOffen: null, letzteBuchung: null, eintragOffen: null, eintragFehler: '', alleBuchungen: false, notiz: '', fahrtArt: 'keine', fahrtH: 1, km: '', vonBis: false, von: '', bis: '', art: 'planung' };
   }
   return seite;
 }
@@ -353,7 +353,7 @@ function zeitBuchen(d, p, s) {
   const meldung = el('div', { class: 'meldung', role: 'status', 'aria-live': 'polite' });
   if (s.letzteBuchung) {
     const b = s.letzteBuchung; // { ids, stunden, positionNr, fahrt }
-    meldung.append(`Gebucht: ${zahlText(b.stunden)} h${b.positionNr ? ` auf Pos. ${b.positionNr}` : ''}${b.fahrt ? ` + ${b.fahrt}` : ''}. `,
+    meldung.append(`Gebucht: ${zahlText(b.stunden)} h${b.besprechung ? ' Besprechung' : ''}${b.positionNr ? ` auf Pos. ${b.positionNr}` : ''}${b.fahrt ? ` + ${b.fahrt}` : ''}. `,
       el('button', {
         type: 'button', class: 'textknopf',
         onclick: () => { s.letzteBuchung = null; zustand.aendern((x) => { x.zeiteintraege = x.zeiteintraege.filter((z) => !b.ids.includes(z.id)); }); },
@@ -380,7 +380,7 @@ function zeitBuchen(d, p, s) {
       }
       ({ stunden } = sp); von = s.von; bis = s.bis;
     }
-    const neu = buchungEintraege({ datum, projektId: p.id, positionNr: s.pos, stunden, von, bis, notiz: s.notiz, fahrt });
+    const neu = buchungEintraege({ datum, projektId: p.id, positionNr: s.pos, stunden, von, bis, notiz: s.notiz, art: s.art, fahrt });
     const zusammen = neu.reduce((a, z) => a + z.stunden, 0);
     const schonHeute = d.zeiteintraege.filter((z) => z.datum === datum).reduce((a, z) => a + z.stunden, 0);
     if (schonHeute + zusammen > 24) {
@@ -390,8 +390,8 @@ function zeitBuchen(d, p, s) {
       return;
     }
     const f = neu.find((z) => z.fahrt);
-    s.letzteBuchung = { ids: neu.map((z) => z.id), stunden, positionNr: s.pos, fahrt: f ? (f.fahrt === 'km' ? `${f.km} km` : `${zahlText(f.stunden)} h Fahrzeit`) : '' };
-    s.notiz = ''; s.km = ''; s.fahrtArt = 'keine'; s.von = ''; s.bis = '';
+    s.letzteBuchung = { ids: neu.map((z) => z.id), stunden, positionNr: s.pos, besprechung: s.art === 'besprechung', fahrt: f ? (f.fahrt === 'km' ? `${f.km} km` : `${zahlText(f.stunden)} h Fahrzeit`) : '' };
+    s.notiz = ''; s.km = ''; s.fahrtArt = 'keine'; s.von = ''; s.bis = ''; s.art = 'planung';
     zustand.aendern((x) => { x.zeiteintraege.push(...neu); });
   };
 
@@ -471,9 +471,16 @@ function zeitBuchen(d, p, s) {
         el('div', { class: 'wahlreihe', role: 'group', 'aria-labelledby': 'l-pos' }, p.positionen.map((x) =>
           wahlPille(x.nr, s.pos === x.nr, () => { s.pos = x.nr; zustand.neuZeichnen(); }, { label: `Pos. ${x.nr} ${x.bezeichnung}`, fokus: `pos-${x.nr}`, art: 'zahl' }))),
       ]) : null,
+      // Planung oder Besprechung: Besprechungen stehen auf der Rechnung in eigener Zeile
+      el('div', { class: 'feldgruppe trenner-oben' }, [
+        el('span', { id: 'l-art', class: 'feld-label' }, 'Leistung'),
+        el('div', { class: 'wahlreihe', role: 'group', 'aria-labelledby': 'l-art' }, LEISTUNG_ART.map((a) =>
+          wahlPille(a.name, s.art === a.id, () => { s.art = a.id; zustand.neuZeichnen(); }, { label: `Leistung: ${a.name}`, fokus: `art-${a.id}` }))),
+        s.art === 'besprechung' ? el('div', { class: 'zeile-hinweis ohne-abstand' }, 'Steht auf der Rechnung als eigene Zeile „Besprechung“.') : null,
+      ]),
       el('div', { class: 'feldgruppe trenner-oben' }, [
         el('div', { class: 'knopfreihe eng zwischen' }, [
-          el('span', { id: 'l-std', class: 'feld-label' }, `${s.vonBis ? 'Zeit' : 'Stunden'} · ${tagText}`),
+          el('span', { id: 'l-std', class: 'feld-label' }, `Zeit · ${tagText}`),
           el('button', {
             type: 'button', class: 'textknopf', 'aria-expanded': String(s.datumOffen), 'data-fokus': 'buchung-tag',
             onclick: () => { s.datumOffen = !s.datumOffen; zustand.neuZeichnen(); },
@@ -507,7 +514,7 @@ function zeitBuchen(d, p, s) {
       }, [
         el('span', { class: 'spalte-kurz sekundaer zahl' }, tagKurz(ausText(z.datum))),
         el('span', { class: 'fuellung' }, [
-          z.fahrt ? fahrtText(z) : z.positionNr ? `Pos. ${z.positionNr}` : 'Projekt',
+          z.fahrt ? fahrtText(z) : leistungArt(z) === 'besprechung' ? `Besprechung${z.positionNr ? ` · Pos. ${z.positionNr}` : ''}` : z.positionNr ? `Pos. ${z.positionNr}` : 'Projekt',
           z.von && z.bis ? el('span', { class: 'sekundaer zahl' }, ` · ${z.von}–${z.bis}`) : null,
           z.notiz && !z.fahrt ? el('span', { class: 'sekundaer' }, ` · ${z.notiz}`) : null,
           z.rechnungId || z.abgerechnet ? el('span', { class: 'sekundaer' }, ' · abgerechnet') : null,
@@ -532,7 +539,9 @@ function eintragFormular(p, z0, s, heute) {
   // nach einem Fehler bleiben die eingetippten Werte stehen
   const z = s.eintragWerte?.id === z0.id ? { ...z0, ...s.eintragWerte } : z0;
   const datum = el('input', { class: 'feld', type: 'date', value: z.datum, max: heute, 'aria-label': 'Tag', 'data-fokus': 'eb-datum' });
-  const stunden = el('input', { class: 'feld zahl', type: 'text', inputmode: 'decimal', value: typeof z.stunden === 'string' ? z.stunden : zahlText(z.stunden, 2), 'aria-label': 'Stunden', 'data-fokus': 'eb-stunden' });
+  const kmEintrag = z0.fahrt === 'km'; // Kilometer: das Zahlenfeld nimmt die km, ohne von–bis
+  const stundenWert = kmEintrag ? (typeof z.km === 'string' ? z.km : String(z.km ?? '')) : typeof z.stunden === 'string' ? z.stunden : zahlText(z.stunden, 2);
+  const stunden = el('input', { class: 'feld zahl', type: 'text', inputmode: 'decimal', value: stundenWert, 'aria-label': kmEintrag ? 'Kilometer' : 'Stunden', 'data-fokus': 'eb-stunden' });
   const vorrechnen = () => {
     const a = minutenAus(von.value), b = minutenAus(bis.value === '23:59' && z0.bis === '24:00' ? '24:00' : bis.value);
     if (a != null && b != null && b > a) stunden.value = zahlText(runden(b - a, zustand.aktuell().einstellungen.timerRundung ?? STANDARD_RUNDUNG), 2);
@@ -544,6 +553,8 @@ function eintragFormular(p, z0, s, heute) {
     ...p.positionen.map((x) => el('option', { value: x.nr, selected: x.nr === z.positionNr }, `Pos. ${x.nr} · ${x.bezeichnung}`)),
   ]) : null;
   const notiz = el('input', { class: 'feld', type: 'text', value: z.notiz ?? '', placeholder: 'Notiz (optional)', 'aria-label': 'Notiz', 'data-fokus': 'eb-notiz' });
+  const art = z0.fahrt ? null : el('select', { class: 'feld', 'aria-label': 'Leistung', 'data-fokus': 'eb-art' },
+    LEISTUNG_ART.map((a) => el('option', { value: a.id, selected: leistungArt(z) === a.id }, a.name)));
   const feld = (label, eingabe) => el('label', { class: 'feldgruppe' }, [el('span', { class: 'feld-label' }, label), eingabe]);
   const zu = () => { s.eintragOffen = null; s.eintragFehler = ''; s.eintragWerte = null; zustand.neuZeichnen(); };
   const speichern = async () => {
@@ -551,17 +562,18 @@ function eintragFormular(p, z0, s, heute) {
     const werte = {
       datum: datum.value, von: von.value, bis: bis.value === '23:59' && z0.bis === '24:00' ? '24:00' : bis.value,
       stunden: Number(stunden.value.replace(',', '.')), positionNr: pos ? pos.value : z.positionNr, notiz: notiz.value,
+      ...(art ? { art: art.value } : {}), ...(kmEintrag ? { km: Number(stunden.value.replace(',', '.')) } : {}),
     };
     await zustand.aendern((x) => { fehler = eintragBearbeiten(x, z0.id, werte); });
-    if (fehler) { s.eintragFehler = fehler; s.eintragWerte = { id: z0.id, ...werte, stunden: stunden.value }; zustand.neuZeichnen(); } else zu();
+    if (fehler) { s.eintragFehler = fehler; s.eintragWerte = { id: z0.id, ...werte, stunden: stunden.value, ...(kmEintrag ? { km: stunden.value } : {}) }; zustand.neuZeichnen(); } else zu();
   };
   return el('div', { class: 'kachel klein formular buchung-formular' }, [
-    el('div', { class: 'zeile-titel' }, 'Buchung ändern'),
-    el('div', { class: 'feldpaar' }, [feld('Tag', datum), feld('Stunden', stunden)]),
-    el('div', { class: 'feldpaar' }, [feld('von', von), feld('bis', bis)]),
-    el('div', { class: 'zeile-hinweis ohne-abstand' }, 'Von und bis sind freiwillig. Änderst du sie, rechnet die App die Stunden neu vor.'),
-    pos ? feld('Position', pos) : null,
-    feld('Notiz', notiz),
+    el('div', { class: 'zeile-titel' }, z0.fahrt ? 'Fahrt ändern' : 'Buchung ändern'),
+    el('div', { class: 'feldpaar' }, [feld('Tag', datum), feld(kmEintrag ? 'Kilometer' : 'Stunden', stunden)]),
+    kmEintrag ? null : el('div', { class: 'feldpaar' }, [feld('von', von), feld('bis', bis)]),
+    kmEintrag ? null : el('div', { class: 'zeile-hinweis ohne-abstand' }, 'Von und bis sind freiwillig. Änderst du sie, rechnet die App die Stunden neu vor.'),
+    pos || art ? el('div', { class: 'feldpaar' }, [pos ? feld('Position', pos) : null, art ? feld('Leistung', art) : null]) : null,
+    z0.fahrt ? null : feld('Notiz', notiz),
     s.eintragFehler ? el('div', { class: 'meldung rot', role: 'alert' }, s.eintragFehler) : null,
     el('div', { class: 'knopfreihe' }, [
       el('button', { type: 'button', class: 'pille haupt', 'data-fokus': 'eb-speichern', onclick: speichern }, 'Speichern'),

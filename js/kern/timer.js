@@ -101,11 +101,18 @@ export function eintragAendern(daten, id, { von, bis, positionNr = null, notiz =
  * Die Stunden gelten so, wie sie eingetragen sind (z. B. Pause abgezogen) – von–bis rechnet nur die Oberfläche vor.
  * Abgerechnete Einträge bleiben gesperrt. Gibt einen Fehlertext zurück oder null, wenn es geklappt hat.
  */
-export function eintragBearbeiten(daten, id, { datum, von = '', bis = '', stunden, positionNr = null, notiz = '' }) {
+export function eintragBearbeiten(daten, id, { datum, von = '', bis = '', stunden, positionNr = null, notiz = '', art, km }) {
   const z = daten.zeiteintraege.find((x) => x.id === id);
   if (!z) return 'Den Eintrag gibt es nicht mehr.';
   if (z.rechnungId || z.abgerechnet) return 'Der Eintrag ist schon abgerechnet und lässt sich nicht mehr ändern.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(datum ?? '') || alsText(ausText(datum)) !== datum) return 'Bitte den Tag prüfen.';
+  // Kilometer-Eintrag (Fahrt): nur Tag, km und Position, keine Stunden
+  if (z.fahrt === 'km') {
+    const k = Math.round(Number(km));
+    if (!Number.isFinite(k) || k <= 0) return 'Bitte die Kilometer prüfen: mehr als 0 km.';
+    Object.assign(z, { datum, km: k, positionNr: positionNr || null });
+    return null;
+  }
   let spanne = {};
   if (von || bis) {
     const a = minutenAus(von), b = minutenAus(bis);
@@ -119,6 +126,8 @@ export function eintragBearbeiten(daten, id, { datum, von = '', bis = '', stunde
   z.datum = datum;
   if (von || bis) Object.assign(z, spanne); else { delete z.von; delete z.bis; }
   Object.assign(z, { stunden: h, positionNr: positionNr || null, notiz: (notiz ?? '').trim() });
+  // Art nur ändern, wenn übergeben (Besprechung oder Planung); Fahrt-Einträge behalten ihre Art
+  if (art !== undefined && !z.fahrt) { if (art === 'besprechung') z.art = 'besprechung'; else delete z.art; }
   return null;
 }
 

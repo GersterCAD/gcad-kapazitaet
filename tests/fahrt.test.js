@@ -5,6 +5,7 @@ import { buchungEintraege, kmPreisVon, fahrtText } from '../js/kern/fahrt.js';
 import { rechnungsZeilen, abrechnungUeberblick } from '../js/kern/abrechnung.js';
 import { rechnungBerechnen, offenUebersicht, lexwareRechnung } from '../js/kern/rechnung.js';
 import { leereDaten, ist, pruefeDaten } from '../js/kern/daten.js';
+import { eintragBearbeiten } from '../js/kern/timer.js';
 
 const TAG = '2026-12-09';
 
@@ -77,4 +78,32 @@ test('Pauschal: Kilometer kommen auf die Schlussrechnung, Fahrzeit steckt im Pre
   // 1000 Pauschal + 100 km × 0,30
   assert.deepEqual(r.zeilen.map((x) => [x.einheit, x.betrag]), [['Pauschal', 1000], ['km', 30]]);
   assert.equal(offenUebersicht(d, TAG)[0].offenBetrag, 1030);
+});
+
+test('Besprechung steht nie mit Planungsleistung in einer Zeile', () => {
+  const d = daten();
+  buchen(d, { stunden: 2, notiz: 'Layout' });
+  buchen(d, { stunden: 1.5, art: 'besprechung', notiz: 'Abstimmung Bauleitung', fahrt: { art: 'zeit', stunden: 1 } });
+  for (const art of ['tag', 'tagPosition']) {
+    const z = rechnungsZeilen(d, 'p', { art });
+    assert.deepEqual(z.map((x) => [x.titel, x.stunden]), [['Planungsleistung Mi 09.12.', 2], ['Besprechung Mi 09.12.', 1.5], ['Fahrzeit Mi 09.12.', 1]], art);
+  }
+  assert.equal(rechnungsZeilen(d, 'p')[1].beschreibung, 'Pos. 1 Theke · Abstimmung Bauleitung');
+});
+
+test('Buchung ändern: Art umstellen, Kilometer ändern', () => {
+  const d = daten();
+  buchen(d, { stunden: 2, fahrt: { art: 'km', km: 40 } });
+  const [a, k] = d.zeiteintraege;
+  assert.equal(eintragBearbeiten(d, a.id, { datum: TAG, stunden: 2, positionNr: '1', art: 'besprechung' }), null);
+  assert.equal(a.art, 'besprechung');
+  assert.equal(eintragBearbeiten(d, a.id, { datum: TAG, stunden: 2, positionNr: '1', art: 'planung' }), null);
+  assert.equal(a.art, undefined);
+  // ohne art bleibt die Art, wie sie ist
+  a.art = 'besprechung';
+  eintragBearbeiten(d, a.id, { datum: TAG, stunden: 1, positionNr: '1' });
+  assert.equal(a.art, 'besprechung');
+  assert.equal(eintragBearbeiten(d, k.id, { datum: TAG, km: 55, positionNr: '1' }), null);
+  assert.deepEqual([k.km, k.stunden], [55, 0]);
+  assert.match(eintragBearbeiten(d, k.id, { datum: TAG, km: 0 }), /Kilometer/);
 });
