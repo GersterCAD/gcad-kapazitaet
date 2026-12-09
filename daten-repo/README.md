@@ -19,7 +19,7 @@ Hier liegen **keine Daten**, nur die Vorlage für das private Repo. Die echten D
    ```
 
    Die Namen müssen zu den Kalendern in den Einstellungen der App passen. `"titel": false` speichert nur „belegt“ statt des Termintitels.
-5. Unter *Actions* den Ablauf „Kalender holen“ einmal von Hand starten. Danach läuft er Mo–Sa von 6 bis 21 Uhr alle 15 Minuten.
+5. Unter *Actions* den Ablauf „Kalender holen“ einmal von Hand starten. Danach läuft er Mo–Sa von 6 bis 21 Uhr alle 2 Stunden.
 6. Einen **Fine-grained-Token** anlegen (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained):
    nur Repo `gcad-kapazitaet-daten`, Berechtigung *Contents: Read and write*. Den Token in der App unter Einstellungen → Daten → „Abgleich über GitHub“ eintragen – auf jedem Gerät einmal. Er bleibt nur auf dem Gerät.
 
