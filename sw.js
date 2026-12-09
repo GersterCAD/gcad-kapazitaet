@@ -1,7 +1,7 @@
 // Service Worker: App-Hülle für den Offline-Start.
 // Bei jeder Änderung an den Dateien unten VERSION hochzählen.
 
-const VERSION = 'v29';
+const VERSION = 'v30';
 const CACHE = `gcad-kapazitaet-${VERSION}`;
 
 const HUELLE = [
@@ -40,6 +40,7 @@ const HUELLE = [
   './js/kern/abgleich.js',
   './js/kern/timer.js',
   './js/kern/abrechnung.js',
+  './js/kern/fahrt.js',
   './js/ansichten/einstellungen.js',
   './js/ansichten/projekte.js',
   './js/ansichten/uebersicht.js',

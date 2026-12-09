@@ -14,7 +14,8 @@ import { meilensteineExportieren } from './kalender.js';
 import { timerKarte } from './zeitstopper.js';
 import { eintragBearbeiten, minutenAus, runden, STANDARD_RUNDUNG } from '../kern/timer.js';
 import { rechnungenVon } from '../kern/rechnung.js';
-import { rechnungsZeilen, ZUSAMMENFASSEN, STANDARD_ZUSAMMENFASSEN, abrechnungUeberblick, euro } from '../kern/abrechnung.js';
+import { rechnungsZeilen, ZUSAMMENFASSEN, STANDARD_ZUSAMMENFASSEN, abrechnungUeberblick, euro, stundensatz } from '../kern/abrechnung.js';
+import { buchungEintraege, kmPreis, fahrtText, FAHRT_ART } from '../kern/fahrt.js';
 
 const PLAN_CHIP = { imPlan: ['gruen', 'im Plan'], knapp: ['gelb', 'knapp'], zuSpaet: ['rot', 'zu spät'] };
 
@@ -43,7 +44,7 @@ export function erinnerungText(tage = []) {
 let seite = { projektId: null };
 function seitenZustand(id) {
   if (seite.projektId !== id) {
-    seite = { projektId: id, pos: null, stunden: 1, datum: null, datumOffen: false, meilensteinOffen: null, letzteBuchung: null, eintragOffen: null, eintragFehler: '', alleBuchungen: false };
+    seite = { projektId: id, pos: null, stunden: 1, datum: null, datumOffen: false, meilensteinOffen: null, letzteBuchung: null, eintragOffen: null, eintragFehler: '', alleBuchungen: false, notiz: '', fahrtArt: 'keine', fahrtH: 1, km: '' };
   }
   return seite;
 }
@@ -351,26 +352,65 @@ function zeitBuchen(d, p, s) {
 
   const meldung = el('div', { class: 'meldung', role: 'status', 'aria-live': 'polite' });
   if (s.letzteBuchung) {
-    const b = s.letzteBuchung;
-    meldung.append(`Gebucht: ${zahlText(b.stunden)} h${b.positionNr ? ` auf Pos. ${b.positionNr}` : ''}. `,
+    const b = s.letzteBuchung; // { ids, stunden, positionNr, fahrt }
+    meldung.append(`Gebucht: ${zahlText(b.stunden)} h${b.positionNr ? ` auf Pos. ${b.positionNr}` : ''}${b.fahrt ? ` + ${b.fahrt}` : ''}. `,
       el('button', {
         type: 'button', class: 'textknopf',
-        onclick: () => { s.letzteBuchung = null; zustand.aendern((x) => { x.zeiteintraege = x.zeiteintraege.filter((z) => z.id !== b.id); }); },
+        onclick: () => { s.letzteBuchung = null; zustand.aendern((x) => { x.zeiteintraege = x.zeiteintraege.filter((z) => !b.ids.includes(z.id)); }); },
       }, 'Rückgängig'));
   }
 
+  const kmZahl = () => Math.round(Number(String(s.km).replace(',', '.')) || 0);
   const buchen = () => {
+    const fahrt = { art: s.fahrtArt, stunden: s.fahrtH, km: kmZahl() };
+    const neu = buchungEintraege({ datum, projektId: p.id, positionNr: s.pos, stunden: s.stunden, notiz: s.notiz, fahrt });
+    const zusammen = neu.reduce((a, z) => a + z.stunden, 0);
     const schonHeute = d.zeiteintraege.filter((z) => z.datum === datum).reduce((a, z) => a + z.stunden, 0);
-    if (schonHeute + s.stunden > 24) {
+    if (schonHeute + zusammen > 24) {
       s.letzteBuchung = null;
       meldung.className = 'meldung rot';
       meldung.textContent = `An diesem Tag sind schon ${zahlText(schonHeute)} h gebucht. Mehr als 24 h geht nicht.`;
       return;
     }
-    const eintrag = { id: neueId(), datum, projektId: p.id, positionNr: s.pos, stunden: s.stunden, notiz: '' };
-    s.letzteBuchung = eintrag;
-    zustand.aendern((x) => { x.zeiteintraege.push(eintrag); });
+    const f = neu.find((z) => z.fahrt);
+    s.letzteBuchung = { ids: neu.map((z) => z.id), stunden: s.stunden, positionNr: s.pos, fahrt: f ? (f.fahrt === 'km' ? `${f.km} km` : `${zahlText(f.stunden)} h Fahrzeit`) : '' };
+    s.notiz = ''; s.km = ''; s.fahrtArt = 'keine';
+    zustand.aendern((x) => { x.zeiteintraege.push(...neu); });
   };
+
+  // Fahrt: keine · Fahrzeit (Stunden zum Stundensatz) · Kilometer (km × km-Preis)
+  const satz = p.abrechnungsart === 'pauschal' ? null : stundensatz(d, p).satz;
+  const preisKm = kmPreis(d);
+  const kmHinweis = el('div', { class: 'zeile-hinweis ohne-abstand zahl' });
+  const kmHinweisText = () => {
+    const km = kmZahl();
+    kmHinweis.textContent = km > 0 ? `${km} km × ${euro(preisKm)} = ${euro(km * preisKm)} · eigene Zeile auf der Rechnung` : `${euro(preisKm)} je km · eigene Zeile auf der Rechnung`;
+  };
+  kmHinweisText();
+  const kmFeld = el('input', {
+    class: 'feld zahl', type: 'text', inputmode: 'numeric', value: s.km, placeholder: '0', 'aria-label': 'Kilometer', 'data-fokus': 'buchung-km',
+    oninput: () => { s.km = kmFeld.value; kmHinweisText(); },
+  });
+  const fahrtTeil = el('div', { class: 'feldgruppe trenner-oben' }, [
+    el('span', { id: 'l-fahrt', class: 'feld-label' }, 'Fahrt'),
+    el('div', { class: 'wahlreihe', role: 'group', 'aria-labelledby': 'l-fahrt' }, FAHRT_ART.map((a) =>
+      wahlPille(a.name, s.fahrtArt === a.id, () => { s.fahrtArt = a.id; zustand.neuZeichnen(); }, { label: `Fahrt: ${a.name}`, fokus: `fahrt-${a.id}` }))),
+    s.fahrtArt === 'zeit' ? el('div', { class: 'stapel' }, [
+      stepper({
+        wert: [zahlText(s.fahrtH), el('span', { class: 'einheit' }, 'h')], breit: true, fokus: 'fahrt-h',
+        minus: () => { s.fahrtH = Math.max(0.25, s.fahrtH - 0.25); zustand.neuZeichnen(); },
+        plus: () => { s.fahrtH = Math.min(12, s.fahrtH + 0.25); zustand.neuZeichnen(); },
+        minusLabel: 'Eine Viertelstunde weniger Fahrzeit', plusLabel: 'Eine Viertelstunde mehr Fahrzeit',
+      }),
+      el('div', { class: 'zeile-hinweis ohne-abstand zahl' }, satz
+        ? `${zahlText(s.fahrtH, 2)} h × ${euro(satz)} = ${euro(s.fahrtH * satz)} · eigene Zeile „Fahrzeit“`
+        : p.abrechnungsart === 'pauschal' ? 'Zählt als Arbeitszeit, steckt im Pauschalpreis' : 'Eigene Zeile „Fahrzeit“ · Stundensatz fehlt noch'),
+    ]) : null,
+    s.fahrtArt === 'km' ? el('div', { class: 'stapel' }, [
+      el('div', { class: 'feld-mit-einheit' }, [kmFeld, el('span', { class: 'einheit' }, 'km')]),
+      kmHinweis,
+    ]) : null,
+  ]);
 
   const tagText = datum === heute ? `heute, ${tagKurz(ausText(datum))}` : tagKurz(ausText(datum));
   const datumFeld = el('input', {
@@ -406,7 +446,15 @@ function zeitBuchen(d, p, s) {
           plus: () => { s.stunden = Math.min(12, s.stunden + 0.5); zustand.neuZeichnen(); },
           minusLabel: 'Eine halbe Stunde weniger', plusLabel: 'Eine halbe Stunde mehr',
         })]),
+        el('label', { class: 'feldgruppe' }, [
+          el('span', { class: 'feld-label' }, 'Notiz'),
+          el('input', {
+            class: 'feld', type: 'text', value: s.notiz, placeholder: 'Was hast du gemacht? Steht später auf der Rechnung', 'data-fokus': 'buchung-notiz',
+            oninput: (e) => { s.notiz = e.target.value; },
+          }),
+        ]),
       ]),
+      fahrtTeil,
       el('button', { type: 'button', class: 'knopf-gross', onclick: buchen, 'data-fokus': 'buchen' }, 'Buchen'),
     ]),
     meldung,
@@ -419,11 +467,12 @@ function zeitBuchen(d, p, s) {
       }, [
         el('span', { class: 'spalte-kurz sekundaer zahl' }, tagKurz(ausText(z.datum))),
         el('span', { class: 'fuellung' }, [
-          z.positionNr ? `Pos. ${z.positionNr}` : 'Projekt',
+          z.fahrt ? fahrtText(z) : z.positionNr ? `Pos. ${z.positionNr}` : 'Projekt',
           z.von && z.bis ? el('span', { class: 'sekundaer zahl' }, ` · ${z.von}–${z.bis}`) : null,
+          z.notiz && !z.fahrt ? el('span', { class: 'sekundaer' }, ` · ${z.notiz}`) : null,
           z.rechnungId || z.abgerechnet ? el('span', { class: 'sekundaer' }, ' · abgerechnet') : null,
         ]),
-        el('span', { class: 'fett-mittel zahl' }, `${zahlText(z.stunden)} h`),
+        el('span', { class: 'fett-mittel zahl' }, z.fahrt === 'km' ? euro(z.km * preisKm) : `${zahlText(z.stunden)} h`),
       ]),
       el('button', {
         type: 'button', class: 'kreuz', 'aria-label': `Buchung ${tagKurz(ausText(z.datum))} ${zahlText(z.stunden)} h löschen`,

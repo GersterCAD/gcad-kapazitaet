@@ -1014,3 +1014,8 @@ a.nk-zeile:hover { color: var(--text); background: var(--leiste); }
 .termin-kopf { margin-bottom: 0; }
 .termin-titel { margin: 4px 0 0; font-weight: 600; line-height: 1.3; }
 .monatstag .chip { align-self: flex-start; }
+
+/* Von Hand buchen: Kilometerfeld mit Einheit rechts im Feld */
+.feld-mit-einheit { position: relative; }
+.feld-mit-einheit .feld { padding-right: 48px; }
+.feld-mit-einheit .einheit { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); margin: 0; pointer-events: none; }

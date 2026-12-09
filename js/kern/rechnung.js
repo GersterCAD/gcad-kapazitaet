@@ -7,9 +7,10 @@
 
 import { neueId } from './daten.js';
 import { ausText, tagKurz } from './datum.js';
-import { rechnungsZeilen, stundensatz, offen, kundeVon } from './abrechnung.js';
+import { rechnungsZeilen, stundensatz, offen, kundeVon, fahrtZeilen, offeneKm } from './abrechnung.js';
 import { MWST } from './angebot.js';
 import { nachStundenOffen } from './nachtrag.js';
+import { kmPreis } from './fahrt.js';
 
 export const RECHNUNG_ART = [
   { id: 'stunden', name: 'nach Stunden' },
@@ -78,7 +79,9 @@ export function rechnungBerechnen(daten, projektId, opts = {}) {
 
   if (art === 'stunden') {
     const z = rechnungsZeilen(daten, projektId, { von: opts.von, bis: opts.bis, art: opts.zusammenfassen, nur: opts.nur });
-    zeilen = z.map((x) => ({ titel: x.titel, beschreibung: x.beschreibung, menge: x.stunden, einheit: 'Stunden', preis: satz ?? 0, betrag: runde2(x.stunden * (satz ?? 0)), datum: x.datum }));
+    zeilen = z.map((x) => (x.einheit === 'km'
+      ? { titel: x.titel, beschreibung: x.beschreibung, menge: x.menge, einheit: 'km', preis: x.preis, betrag: x.betrag, datum: x.datum }
+      : { titel: x.titel, beschreibung: x.beschreibung, menge: x.stunden, einheit: 'Stunden', preis: satz ?? 0, betrag: runde2(x.stunden * (satz ?? 0)), datum: x.datum }));
     eintraege = z.flatMap((x) => x.eintraege);
   } else {
     const pos = (p?.positionen ?? []).filter((x) => x.preis > 0);
@@ -99,6 +102,9 @@ export function rechnungBerechnen(daten, projektId, opts = {}) {
       for (const x of nachStundenOffen(daten, projektId)) {
         zeilen.push({ titel: `Pos. ${x.nr} ${x.bezeichnung}`, beschreibung: x.typ === 'regie' ? 'Regie nach Aufwand' : 'Nachtrag nach Aufwand', menge: x.stunden, einheit: 'Stunden', preis: satz ?? 0 });
       }
+      // Kilometer kommen auch bei Pauschal dazu (Fahrzeit steckt im Pauschalpreis)
+      const km = daten.zeiteintraege.filter((z) => z.projektId === projektId && offen(z) && z.fahrt === 'km');
+      for (const x of fahrtZeilen(daten, km, null)) zeilen.push({ titel: x.titel, beschreibung: x.beschreibung, menge: x.menge, einheit: 'km', preis: x.preis, datum: x.datum });
       for (const r of abschlaege(daten, projektId)) {
         zeilen.push({ titel: `abzüglich ${r.titel ?? 'Abschlag'}`, beschreibung: `vom ${tm(r.erstellt)}`, menge: 1, einheit: 'Pauschal', preis: -r.netto });
       }
@@ -181,18 +187,22 @@ export function offenUebersicht(daten, heute) {
       const nach = nachStundenOffen(daten, p.id);
       const nachH = runde2(nach.reduce((s, x) => s + x.stunden, 0));
       const { satz } = stundensatz(daten, p);
-      const offenBetrag = runde2((p.pauschalpreis ?? 0) - pauschalBerechnet(daten, p.id) + nachH * (satz ?? 0));
+      const kmBetrag = offeneKm(daten, p.id).betrag;
+      const offenBetrag = runde2((p.pauschalpreis ?? 0) - pauschalBerechnet(daten, p.id) + nachH * (satz ?? 0) + kmBetrag);
       if (offenBetrag <= 0.005 && !nachH) continue;
       zeilen.push({ projekt: p, art: 'pauschal', offenH: nachH || null, nachtragH: nachH, offenBetrag, seitTagen: aeltester ? tage(aeltester, heute) : null, aelter: 0, abgeschlossen: p.status === 'abgeschlossen' });
       continue;
     }
     if (!eintraege.length) continue;
     const { satz } = stundensatz(daten, p);
+    const kmP = kmPreis(daten);
+    const geld = (z) => (z.fahrt === 'km' ? (z.km ?? 0) * kmP : z.stunden * (satz ?? 0));
     const h = eintraege.reduce((s, z) => s + z.stunden, 0);
-    const alt = eintraege.filter((z) => tage(z.datum, heute) > LAENGER_OFFEN_TAGE).reduce((s, z) => s + z.stunden, 0);
+    const betrag = eintraege.reduce((s, z) => s + geld(z), 0);
+    const alt = eintraege.filter((z) => tage(z.datum, heute) > LAENGER_OFFEN_TAGE).reduce((s, z) => s + geld(z), 0);
     zeilen.push({
-      projekt: p, art: 'stunden', offenH: runde2(h), offenBetrag: satz ? runde2(h * satz) : null,
-      seitTagen: tage(aeltester, heute), aelter: satz ? runde2(alt * satz) : 0, abgeschlossen: p.status === 'abgeschlossen',
+      projekt: p, art: 'stunden', offenH: runde2(h), offenBetrag: satz ? runde2(betrag) : null,
+      seitTagen: tage(aeltester, heute), aelter: satz ? runde2(alt) : 0, abgeschlossen: p.status === 'abgeschlossen',
     });
   }
   return zeilen.sort((a, b) => (b.seitTagen ?? -1) - (a.seitTagen ?? -1));
@@ -208,6 +218,9 @@ export function lexwareRechnung(daten, r) {
     art: 'rechnung', kontaktId: k?.lexwareKontaktId ?? null, name: p?.kunde || p?.name || 'Kunde',
     titel: 'Rechnung', einleitung: `${p?.name ?? ''}${r.leistungVon ? ` · Leistungszeitraum ${tagKurz(ausText(r.leistungVon))}–${tagKurz(ausText(r.leistungBis))}` : ''}`,
     datum: r.erstellt, leistungVon: r.leistungVon ?? r.erstellt, leistungBis: r.leistungBis ?? r.erstellt,
-    zeilen: r.zeilen.map((z) => ({ name: z.titel, beschreibung: z.beschreibung, menge: z.menge, einheit: z.einheit, preisNetto: z.preis })),
+    // Kilometer als 1 × Pauschal mit dem Betrag, „84 km × 0,30 €“ in der Beschreibung (die Action kennt nur Stunden/Pauschal)
+    zeilen: r.zeilen.map((z) => (z.einheit === 'km'
+      ? { name: z.titel, beschreibung: `${z.menge} km × ${z.preis.toFixed(2).replace('.', ',')} €`, menge: 1, einheit: 'Pauschal', preisNetto: z.betrag }
+      : { name: z.titel, beschreibung: z.beschreibung, menge: z.menge, einheit: z.einheit, preisNetto: z.preis })),
   };
 }

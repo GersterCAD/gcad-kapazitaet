@@ -201,7 +201,7 @@ export function rechnungSeite(id, { vorabzug = false } = {}) {
   const monat = heute.slice(0, 7);
   const zr = s.zeitraum === 'monat' ? { von: `${monat}-01`, bis: `${monat}-31` } : s.zeitraum === 'eigen' ? { von: s.von || undefined, bis: s.bis || undefined } : {};
   const offeneEintraege = d.zeiteintraege
-    .filter((z) => z.projektId === id && offen(z) && z.stunden > 0 && (!zr.von || z.datum >= zr.von) && (!zr.bis || z.datum <= zr.bis))
+    .filter((z) => z.projektId === id && offen(z) && (z.stunden > 0 || z.km > 0) && (!zr.von || z.datum >= zr.von) && (!zr.bis || z.datum <= zr.bis))
     .sort((a, b) => a.datum.localeCompare(b.datum) || (a.von ?? '').localeCompare(b.von ?? ''));
   const nur = new Set(offeneEintraege.filter((z) => !s.aus.has(z.id)).map((z) => z.id));
   const entwurf = rechnungBerechnen(d, id, { art: s.art, ...zr, zusammenfassen: s.zusammenfassen, nur, abschlagProzent: s.abschlag, positionNrs: [...s.teil] });
@@ -266,9 +266,9 @@ export function rechnungSeite(id, { vorabzug = false } = {}) {
         }, el('span', { class: 'kaestchen-feld', 'aria-hidden': 'true' }, an ? hakenIcon(12) : null)),
         el('span', { class: 'ez-datum' }, tagKurz(ausText(z.datum))),
         el('span', { class: 'ez-zeit sekundaer' }, z.von && z.bis ? `${z.von}–${z.bis}` : ''),
-        el('span', { class: 'ez-pos fett-mittel' }, z.positionNr ? `Pos. ${z.positionNr}` : ''),
-        el('span', { class: 'fuellung sekundaer' }, z.notiz || ''),
-        el('span', { class: 'ez-h fett' }, zahlText(z.stunden, 2)),
+        el('span', { class: 'ez-pos fett-mittel' }, z.fahrt ? 'Fahrt' : z.positionNr ? `Pos. ${z.positionNr}` : ''),
+        el('span', { class: 'fuellung sekundaer' }, z.fahrt === 'zeit' ? 'Fahrzeit' : z.notiz || ''),
+        el('span', { class: 'ez-h fett' }, z.fahrt === 'km' ? `${z.km} km` : zahlText(z.stunden, 2)),
       ]);
     }),
     offeneEintraege.length ? null : el('p', { class: 'zeile-hinweis innen' }, 'Keine offenen Zeiteinträge in diesem Zeitraum.'),
@@ -287,7 +287,7 @@ export function rechnungSeite(id, { vorabzug = false } = {}) {
       el('div', { class: 'vt-zeile vt-kopf label' }, [el('span', {}, 'Leistung'), el('span', { class: 'rechts' }, 'Menge'), el('span', { class: 'rechts' }, 'Preis'), el('span', { class: 'rechts' }, 'Betrag')]),
       ...entwurf.zeilen.map((z) => el('div', { class: 'vt-zeile zahl' }, [
         el('div', {}, [el('div', {}, z.titel), z.beschreibung ? el('div', { class: 'zeile-hinweis ohne-abstand' }, z.beschreibung) : null]),
-        el('span', { class: 'rechts' }, z.einheit === 'Stunden' ? `${zahlText(z.menge, 2)} h` : '1'),
+        el('span', { class: 'rechts' }, z.einheit === 'Stunden' ? `${zahlText(z.menge, 2)} h` : z.einheit === 'km' ? `${z.menge} km` : '1'),
         el('span', { class: 'rechts' }, euro(z.preis)),
         el('span', { class: 'rechts fett-mittel' }, euro(z.betrag)),
       ])),

@@ -3,6 +3,7 @@
 
 import { ausText, tagLang, tagKurz } from './datum.js';
 import { ist } from './daten.js';
+import { kmPreis } from './fahrt.js';
 
 export const ZUSAMMENFASSEN = [
   { id: 'tag', name: 'je Tag', text: 'Eine Zeile je Tag und Projekt' },
@@ -41,7 +42,8 @@ export function abrechnungUeberblick(daten, p) {
   }
   const { satz, quelle } = stundensatz(daten, p);
   const offenH = offeneStunden(daten, p.id);
-  return { art: 'stunden', satz, quelle, offenH, offenBetrag: satz ? runde(offenH * satz) : null };
+  const km = offeneKm(daten, p.id);
+  return { art: 'stunden', satz, quelle, offenH, km: km.km, kmBetrag: km.betrag, offenBetrag: satz ? runde(offenH * satz + km.betrag) : null };
 }
 
 /** Betrag deutsch: „1.234,50 €“ */
@@ -60,9 +62,10 @@ export function rechnungsZeilen(daten, projektId, { von, bis, art, nur } = {}) {
     const pos = p?.positionen.find((x) => x.nr === nr);
     return pos ? `Pos. ${pos.nr} ${pos.bezeichnung}`.trim() : nr ? `Pos. ${nr}` : '';
   };
-  const eintraege = daten.zeiteintraege
-    .filter((z) => z.projektId === projektId && offen(z) && z.stunden > 0 && (!von || z.datum >= von) && (!bis || z.datum <= bis) && (!nur || nur.has(z.id)))
+  const alle = daten.zeiteintraege
+    .filter((z) => z.projektId === projektId && offen(z) && (z.stunden > 0 || z.km > 0) && (!von || z.datum >= von) && (!bis || z.datum <= bis) && (!nur || nur.has(z.id)))
     .sort((a, b) => a.datum.localeCompare(b.datum) || (a.von ?? '').localeCompare(b.von ?? ''));
+  const eintraege = alle.filter((z) => !z.fahrt && z.stunden > 0);
 
   const gruppen = new Map();
   for (const z of eintraege) {
@@ -77,7 +80,7 @@ export function rechnungsZeilen(daten, projektId, { von, bis, art, nur } = {}) {
     g.eintraege.push(z.id);
   }
 
-  return [...gruppen.values()].map((g) => {
+  const arbeit = [...gruppen.values()].map((g) => {
     const teile = [tagLang(ausText(g.datum))];
     const pos = g.positionen.map(posName).filter(Boolean);
     if (pos.length) teile.push(pos.join(', '));
@@ -89,6 +92,39 @@ export function rechnungsZeilen(daten, projektId, { von, bis, art, nur } = {}) {
     const beschreibung = [pos.join(', '), g.notizen.join('; ')].filter(Boolean).join(' · ');
     return { datum: g.datum, stunden, satz, betrag: satz ? runde(stunden * satz) : null, text: teile.join(' · '), titel, beschreibung, positionen: g.positionen, eintraege: g.eintraege };
   });
+  return [...arbeit, ...fahrtZeilen(daten, alle, satz)].sort((a, b) => a.datum.localeCompare(b.datum) || rang(a) - rang(b));
+}
+
+const rang = (z) => (z.fahrt === 'km' ? 2 : z.fahrt === 'zeit' ? 1 : 0);
+
+/**
+ * Fahrt als eigene Rechnungszeilen, je Tag und Art eine Zeile (Buchen von Hand, 09.12.2026):
+ * Fahrzeit = Stunden × Stundensatz, Kilometer = km × km-Preis (auch bei Pauschal-Aufträgen ein Betrag).
+ */
+export function fahrtZeilen(daten, eintraege, satz) {
+  const gruppen = new Map();
+  for (const z of eintraege.filter((x) => x.fahrt === 'zeit' || x.fahrt === 'km')) {
+    const k = `${z.datum}|${z.fahrt}`;
+    if (!gruppen.has(k)) gruppen.set(k, { datum: z.datum, fahrt: z.fahrt, stunden: 0, km: 0, eintraege: [] });
+    const g = gruppen.get(k);
+    if (z.fahrt === 'km') g.km += z.km ?? 0; else g.stunden += z.stunden;
+    g.eintraege.push(z.id);
+  }
+  const preis = kmPreis(daten);
+  return [...gruppen.values()].map((g) => {
+    const tag = tagKurz(ausText(g.datum));
+    if (g.fahrt === 'km') {
+      return {
+        datum: g.datum, fahrt: 'km', stunden: 0, km: g.km, menge: g.km, einheit: 'km', preis, satz: null, betrag: runde(g.km * preis),
+        text: `${tagLang(ausText(g.datum))} · Fahrtkosten ${g.km} km`, titel: `Fahrtkosten ${tag}`, beschreibung: '', positionen: [], eintraege: g.eintraege,
+      };
+    }
+    const stunden = runde(g.stunden);
+    return {
+      datum: g.datum, fahrt: 'zeit', stunden, satz, betrag: satz ? runde(stunden * satz) : null,
+      text: `${tagLang(ausText(g.datum))} · Fahrzeit`, titel: `Fahrzeit ${tag}`, beschreibung: '', positionen: [], eintraege: g.eintraege,
+    };
+  });
 }
 
 /** Offen = noch nicht abgerechnet und in keiner Rechnung */
@@ -97,3 +133,10 @@ export const offen = (z) => !z.abgerechnet && !z.rechnungId;
 /** Summe der offenen Stunden eines Projekts */
 export const offeneStunden = (daten, projektId) => runde(
   daten.zeiteintraege.filter((z) => z.projektId === projektId && offen(z)).reduce((s, z) => s + z.stunden, 0));
+
+/** Offene Kilometer eines Projekts: { km, betrag, eintraege } (km × km-Preis) */
+export function offeneKm(daten, projektId) {
+  const liste = daten.zeiteintraege.filter((z) => z.projektId === projektId && offen(z) && z.fahrt === 'km' && z.km > 0);
+  const km = liste.reduce((s, z) => s + z.km, 0);
+  return { km, betrag: runde(km * kmPreis(daten)), eintraege: liste.map((z) => z.id) };
+}
