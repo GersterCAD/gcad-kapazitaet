@@ -14,8 +14,8 @@ export function beispielDaten() {
   };
   const meilenstein = (schluessel, datum, titel, typ, erledigt = false) =>
     d.meilensteine.push({ id: neueId(), projektId: id[schluessel], datum, titel, typ, erledigt, erinnerungTage: [7, 2] });
-  const zeit = (schluessel, datum, positionNr, stunden, notiz = '', spanne = null) =>
-    d.zeiteintraege.push({ id: neueId(), datum, projektId: id[schluessel], positionNr, stunden, notiz, ...(spanne ? { von: spanne[0], bis: spanne[1], quelle: 'timer' } : {}) });
+  const zeit = (schluessel, datum, positionNr, stunden, notiz = '') =>
+    d.zeiteintraege.push({ id: neueId(), datum, projektId: id[schluessel], positionNr, stunden, notiz });
 
   // Laufende Aufträge
   projekt('empfang', {
@@ -71,9 +71,8 @@ export function beispielDaten() {
   // Ist 21 h bzw. 8 h wie im Entwurf
   zeit('empfang', '2026-10-19', '1', 4); zeit('empfang', '2026-10-20', '1', 5);
   zeit('empfang', '2026-10-21', '1', 3); zeit('empfang', '2026-10-22', '2', 4.5);
-  // KW 44 mit Uhrzeit (Timer), damit der Kalender gebuchte Zeit im Stundenraster zeigt
-  zeit('empfang', '2026-10-26', '2', 3, '', ['07:00', '10:00']); zeit('empfang', '2026-10-27', '2', 1.5, '', ['08:00', '09:30']);
-  zeit('frankfurt', '2026-10-26', '1', 4, '', ['11:00', '15:00']); zeit('frankfurt', '2026-10-27', '1', 4, '', ['09:30', '13:30']);
+  zeit('empfang', '2026-10-26', '2', 3); zeit('empfang', '2026-10-27', '2', 1.5);
+  zeit('frankfurt', '2026-10-26', '1', 4); zeit('frankfurt', '2026-10-27', '1', 4);
 
   // Abgeschlossene: Ist über der Schätzung (+20 %, +15 %, +25 %)
   const verteilt = (schluessel, ab, summe) => {

@@ -31,7 +31,6 @@ const HUELLE = [
   './js/kern/kapazitaet.js',
   './js/kern/planung.js',
   './js/kern/spaetest.js',
-  './js/kern/tagesraster.js',
   './js/kern/offenepunkte.js',
   './js/kern/vorschlaege.js',
   './js/kern/anfrage.js',
