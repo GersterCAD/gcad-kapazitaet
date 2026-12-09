@@ -74,9 +74,10 @@ function uebernehmenKnopf() {
         if (!zustand.istBeispiel()) await lexware.pruefen(); // holt die Kontakte neu, danach wird zugeordnet
         const erg = await lexware.kundenZuordnen();
         const n = erg.filter((x) => x.zustand === 'gesetzt').length;
-        const offen = erg.filter((x) => x.zustand === 'unklar' || x.zustand === 'nichts').length;
+        const unklar = erg.filter((x) => x.zustand === 'unklar').length;
+        const ohne = erg.filter((x) => x.zustand === 'nichts').length;
         meldung = zustand.istBeispiel() || !laeuft
-          ? `${n} ${n === 1 ? 'Kunde' : 'Kunden'} eindeutig verknüpft${offen ? `, ${offen} nicht eindeutig` : ''}.${zustand.istBeispiel() ? ' (Beispielkontakte)' : ' Neue Kontakte aus Lexware kommen in etwa einer Minute.'}`
+          ? `${n} ${n === 1 ? 'Kunde' : 'Kunden'} eindeutig verknüpft${unklar ? `, ${unklar} mit Vorschlag zum Bestätigen` : ''}${ohne ? `, ${ohne} ohne passenden Kontakt` : ''}.${zustand.istBeispiel() ? ' (Beispielkontakte)' : ' Neue Kontakte aus Lexware kommen in etwa einer Minute.'}`
           : '';
       } catch (f) { meldung = f.message; }
       zustand.neuZeichnen();
