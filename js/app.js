@@ -15,7 +15,7 @@ import { nachkalkSeite, nachkalkKopf, nachkalkUebersichtSeite } from './ansichte
 import * as lexware from './lexware.js';
 import { angeboteListe, angebotSeite, angebotKopf, auftragSeite, auftragVergessen } from './ansichten/angebote.js';
 import { projektseite, projektKontext } from './ansichten/projekt.js';
-import { projektformular, formularKontext, formularVergessen } from './ansichten/projektformular.js';
+import { projektformular, formularKontext, formularKnoepfe, formularVergessen } from './ansichten/projektformular.js';
 import * as zustand from './zustand.js';
 import * as kalender from './kalender.js';
 import * as offenePunkte from './offenepunkte.js';
@@ -58,7 +58,7 @@ const ANSICHTEN = {
     bereich: 'projekte',
     titel: 'Neues Projekt', zurueck: '#/projekte',
     kontext: formularKontext(null),
-    status: 'Nicht gespeichert',
+    fokus: true, schmal: true, kopfKnoepfe: formularKnoepfe(null),
     inhalt: projektformular(null),
   }),
   anfragen: () => ({ bereich: 'angebote', titel: 'Anfrage prüfen', ...anfrageKopf(null), voll: true, inhalt: anfrageSeite(null) }),
@@ -110,6 +110,21 @@ function kalenderStatus() {
 }
 
 function kopfzeile(a) {
+  // Formulare und „Auftrag einplanen“ (ProjektForm.dc.html, Auftrag.dc.html): nur Marke, Kontext und die eigenen Knöpfe
+  if (a.fokus) {
+    return el('header', { class: 'kopf fokus' }, [
+      el('div', { class: 'kopf-titel-mobil' }, [
+        a.zurueck ? el('a', { class: 'kopf-zurueck', href: a.zurueck, 'aria-label': 'Zurück' }, '‹') : null,
+        el('span', {}, a.titel ?? 'Kapazität'),
+      ]),
+      el('a', { class: 'kopf-marke', href: '#/uebersicht' }, [el('span', { class: 'kopf-name' }, 'Kapazität'), el('span', { class: 'kopf-zusatz' }, 'von Gerster CAD')]),
+      el('div', { class: 'kopf-trenner', 'aria-hidden': 'true' }),
+      el('div', { class: 'kopf-kontext' }, a.kontext),
+      zustand.istBeispiel() ? el('span', { class: 'chip' }, 'Beispieldaten') : null,
+      el('div', { class: 'fuellung' }),
+      el('div', { class: 'kopf-aktionen' }, a.kopfKnoepfe ?? []),
+    ]);
+  }
   return el('header', { class: 'kopf' }, [
     // Am iPhone steht statt der Marke der Seitentitel (iPhone.dc.html)
     el('div', { class: 'kopf-titel-mobil' }, [
@@ -161,7 +176,16 @@ function ansichtFuer(pfad) {
   if (a) return { bereich: 'angebote', titel: 'Anfrage', zurueck: '#/projekte', ...anfrageKopf(a[1]), voll: true, inhalt: anfrageSeite(a[1]) };
   const an = pfad.match(/^angebote\/([^/]+)(\/auftrag)?$/);
   if (an) {
-    if (an[2]) return { bereich: 'angebote', titel: 'Auftrag einplanen', zurueck: `#/angebote/${an[1]}`, kontext: 'Auftrag einplanen', grau: true, schmal: true, inhalt: auftragSeite(an[1]) };
+    if (an[2]) {
+      // Eigene Kopfzeile wie im Entwurf (Auftrag.dc.html): „AN 26-031 · Kunde“ und Abbrechen, ohne Bereiche
+      const a = (zustand.aktuell().angebote ?? []).find((x) => x.id === an[1]);
+      return {
+        bereich: 'angebote', titel: 'Auftrag einplanen', zurueck: `#/angebote/${an[1]}`,
+        kontext: a ? [a.nummer, a.kunde ? el('span', { class: 'sekundaer' }, ` · ${a.kunde}`) : null] : 'Auftrag einplanen',
+        fokus: true, kopfKnoepfe: [el('a', { class: 'pille hoch', href: `#/angebote/${an[1]}` }, 'Abbrechen')],
+        grau: true, schmal: true, inhalt: auftragSeite(an[1]),
+      };
+    }
     return { bereich: 'angebote', ...angebotKopf(an[1]), inhalt: angebotSeite(an[1]) };
   }
   const nk = pfad.match(/^projekte\/([^/]+)\/nachkalkulation$/);
@@ -173,7 +197,7 @@ function ansichtFuer(pfad) {
   const m = pfad.match(/^projekte\/([^/]+)(\/bearbeiten)?$/);
   if (m) {
     const p = zustand.aktuell().projekte.find((x) => x.id === m[1]);
-    if (m[2]) return { bereich: 'projekte', titel: 'Projekt bearbeiten', zurueck: `#/projekte/${m[1]}`, kontext: formularKontext(m[1]), status: 'Nicht gespeichert', inhalt: projektformular(m[1]) };
+    if (m[2]) return { bereich: 'projekte', titel: 'Projekt bearbeiten', zurueck: `#/projekte/${m[1]}`, kontext: formularKontext(m[1]), fokus: true, schmal: true, kopfKnoepfe: formularKnoepfe(m[1]), inhalt: projektformular(m[1]) };
     return { bereich: 'projekte', titel: p?.name ?? 'Projekt', zurueck: '#/projekte', kontext: p ? projektKontext(p) : 'Projekt', status: p ? 'Gespeichert' : null, inhalt: projektseite(m[1]) };
   }
   return ANSICHTEN.uebersicht();
@@ -210,7 +234,7 @@ function zeigen() {
   const inhalt = el('main', { class: `inhalt${ansicht.schmal ? ' schmal' : ''}${ansicht.voll ? ' voll' : ''}${ansicht.grau ? ' auftrag' : ''}`, id: 'inhalt', tabindex: '-1' }, [band, ansicht.inhalt]);
   // Am iPhone keine Timer-Leiste, wo unten schon eine feste Aktion steht (iPhone.dc.html), sonst verdeckt sie den Knopf
   const festeAktion = inhalt.querySelector('.mobil-aktion');
-  app.replaceChildren(kopfzeile(ansicht), navigation(ansicht.bereich), inhalt, (festeAktion ? null : mobilTimer(pfad)) ?? '');
+  app.replaceChildren(kopfzeile(ansicht), ansicht.fokus ? '' : navigation(ansicht.bereich), inhalt, (festeAktion || ansicht.fokus ? null : mobilTimer(pfad)) ?? '');
   app.classList.toggle('mit-mobil-timer', !!app.querySelector('.mobil-timer'));
   // Nach dem Neuzeichnen den Fokus zurück auf denselben Knopf (wichtig für Tastatur und Vorlesen)
   if (fokus) app.querySelector(`[data-fokus="${CSS.escape(fokus)}"]`)?.focus({ preventScroll: true });

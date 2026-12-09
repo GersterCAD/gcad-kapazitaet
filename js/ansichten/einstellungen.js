@@ -24,6 +24,7 @@ import { jahresziel } from '../kern/jahresziel.js';
 import { kalenderFragt } from '../kern/terminbuchung.js';
 import { kurzbefehlAdresse } from '../stoppuhr.js';
 import { kmPreis } from '../kern/fahrt.js';
+import { runden, STANDARD_RUNDUNG, VERGESSEN_AB_MS } from '../kern/timer.js';
 import { ausText, alsText, plusTage, tagKurz, tagLang } from '../kern/datum.js';
 
 const ANLASS = { export: 'beim Export', import: 'vor dem Import', wiederherstellen: 'vor dem Wiederherstellen', loeschen: 'vor dem Löschen', abgleich: 'vor dem Abgleich' };
@@ -44,12 +45,14 @@ export function einstellungen() {
       el('h1', { class: 'mit-abstand' }, 'Kapazität, Blockzeiten, Kalender'),
       el('p', { class: 'einleitung' }, 'Wochenkapazität = Arbeitstage × Regeltag − Feiertage − Urlaub − Blockzeiten − Termine.'),
     ]),
-    el('div', { class: 'raster-karten' }, [
+    // Zwei Spalten wie im Entwurf (Einstellungen.dc.html)
+    el('div', { class: 'raster-zwei' }, [
       arbeitszeitKarte(d),
       blockzeitenKarte(d),
       urlaubKarte(d),
       kalenderKarte(d),
       abrechnungKarte(d),
+      timerKarte(d),
       lexwareKarte(d),
       nachkalkKarte(d),
       kurzbefehleKarte(d),
@@ -112,14 +115,6 @@ function arbeitszeitKarte(d) {
         ]),
         el('div', { class: 'wahlreihe eng' }, tage),
       ]),
-      el('div', { class: 'zeile' }, [
-        el('div', { class: 'fuellung' }, [
-          el('div', { class: 'zeile-titel', id: 'l-rundung' }, 'Timer runden'),
-          el('div', { class: 'zeile-hinweis' }, 'Gestoppte Zeit auf die nächste Stufe, mindestens eine Stufe'),
-        ]),
-        el('div', { class: 'wahlreihe eng', role: 'group', 'aria-labelledby': 'l-rundung' }, [6, 15, 30].map((m) =>
-          wahlPille(`${m} Min.`, (e.timerRundung ?? 15) === m, () => setze((x) => { x.timerRundung = m; }), { art: 'breit', fokus: `rundung-${m}` }))),
-      ]),
       el('div', { class: 'zeile ohne-linie' }, [
         el('div', { class: 'fuellung' }, [
           el('label', { for: 's-buf', class: 'zeile-titel' }, 'Standard-Puffer'),
@@ -127,6 +122,34 @@ function arbeitszeitKarte(d) {
         ]),
         regler,
         pufferWert,
+      ]),
+    ]),
+  ]);
+}
+
+// ---------- Timer (Einstellungen.dc.html, Karte „Timer“) ----------
+
+function timerKarte(d) {
+  const e = d.einstellungen;
+  const stufe = e.timerRundung ?? STANDARD_RUNDUNG;
+  return el('section', { class: 'karte', 'aria-labelledby': 'h-timer-e' }, [
+    el('h2', { id: 'h-timer-e' }, 'Timer'),
+    el('div', { class: 'mit-abstand' }, [
+      el('div', { class: 'zeile umbruch' }, [
+        el('div', { class: 'fuellung' }, [
+          el('div', { class: 'zeile-titel', id: 'l-rundung' }, 'Runden auf'),
+          el('div', { class: 'zeile-hinweis' }, 'je Buchung auf die nächste Stufe, mindestens eine Stufe'),
+        ]),
+        el('div', { class: 'umschalter', role: 'group', 'aria-labelledby': 'l-rundung' }, [6, 15, 30].map((m) =>
+          el('button', { type: 'button', 'aria-pressed': String(stufe === m), 'data-fokus': `rundung-${m}`, onclick: () => setze((x) => { x.timerRundung = m; }) }, `${m} Min.`))),
+      ]),
+      el('p', { class: 'zeile-hinweis zahl' }, `Beispiel: 1 h 23 min wird zu ${zahlText(runden(83, stufe), 2)} h.`),
+      el('div', { class: 'zeile ohne-linie' }, [
+        el('div', { class: 'fuellung' }, [
+          el('div', { class: 'zeile-titel' }, 'Nachfragen nach'),
+          el('div', { class: 'zeile-hinweis' }, 'wenn der Timer vergessen wurde'),
+        ]),
+        el('span', { class: 'fett zahl' }, `${VERGESSEN_AB_MS / 3600000} h`),
       ]),
     ]),
   ]);

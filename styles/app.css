@@ -177,16 +177,121 @@ p.zeile-hinweis { margin-top: 8px; }
   color: var(--weiss); background: var(--text); border-radius: var(--radius-pille); padding: 2px 8px;
 }
 
-/* Projektliste */
-.projektzeile { text-decoration: none; color: var(--text); flex-wrap: wrap; }
-.projektzeile:hover { color: var(--text); }
-.projektzeile:hover .zeile-titel { color: var(--stahl); }
-.projektzeile > .fuellung { min-width: 200px; }
-.projektzeile-werte { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.spalte-abgabe { margin: 0; width: 104px; text-align: right; }
-.spalte-status { width: 112px; display: flex; justify-content: flex-end; }
-.spalte-plan { width: 64px; display: flex; }
-.spalte-stunden { width: 96px; text-align: right; }
+/* Projektliste nach Index B (Projektliste.dc.html): graue Kacheln mit Streifen, Balken Ist/Soll */
+.filterpillen { display: flex; gap: 8px; flex-wrap: wrap; }
+.pille.filter { height: 36px; font-size: 13px; font-weight: 400; }
+.pille.filter[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--weiss); font-weight: 500; }
+.pille.filter .filter-zahl { opacity: 0.7; }
+.projektkacheln { display: flex; flex-direction: column; gap: 8px; }
+.projektkachel { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 12px 16px 12px 0; border-radius: var(--radius-karte); background: var(--leiste); flex-wrap: wrap; }
+.projektkachel > .farbstreifen { width: 6px; height: auto; align-self: stretch; border-radius: 0 3px 3px 0; }
+.projektkachel > .farbstreifen.anfrage { border: 0; background: repeating-linear-gradient(to bottom, var(--stahl) 0 6px, transparent 6px 10px); }
+.projektkachel-name { flex: 1 1 240px; min-width: 0; color: var(--text); text-decoration: none; }
+.projektkachel-name:hover { color: var(--text); }
+.projektkachel-name:hover .zeile-titel { color: var(--stahl); }
+.projektkachel .zeile-titel { font-size: 15px; font-weight: 600; }
+.projektkachel .spalte-status { width: 120px; display: flex; }
+.projektkachel .spalte-plan { width: 96px; display: flex; }
+.spalte-istsoll { width: 180px; }
+.istsoll-text { display: flex; font-size: 12px; }
+.istsoll-text > .sekundaer { flex: 1; }
+.istsoll-text > .fett { font-weight: 500; }
+.istsoll-balken { margin-top: 6px; height: 6px; border-radius: var(--radius-pille); background: var(--weiss); overflow: hidden; }
+.istsoll-balken > div { height: 6px; background: var(--stahl); }
+.istsoll-balken > div.drueber { background: var(--rot); }
+.projektkachel .spalte-abgabe { width: 96px; font-size: 13px; }
+.klein-label { font-size: 11px; color: var(--text-2); }
+.spalte-start { width: 44px; flex: none; }
+.projektkachel-chips { display: contents; }
+.chip.weiss { background: var(--weiss); color: var(--text-2); }
+@media (max-width: 640px) {
+  .projektkachel { display: grid; grid-template-columns: 6px 1fr auto; grid-template-areas: "s n st" "s c ab" "s b b"; gap: 8px 12px; padding: 12px 12px 12px 0; }
+  .projektkachel > .farbstreifen { grid-area: s; }
+  .projektkachel-name { grid-area: n; }
+  .projektkachel-chips { grid-area: c; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .projektkachel .spalte-status, .projektkachel .spalte-plan { width: auto; }
+  .projektkachel .spalte-abgabe { grid-area: ab; width: auto; text-align: right; }
+  .projektkachel .spalte-istsoll { grid-area: b; width: auto; }
+  .projektkachel .spalte-start { grid-area: st; }
+  .projektkachel .spalte-start:empty { display: none; }
+}
+
+/* Projektseite nach Index B: „‹ Projekte“, Offen zur Abrechnung als Spalten, Pauschal-Karte */
+.kopf-zurueck-zeile { font-size: 12px; }
+.zurueck-link { color: var(--stahl); text-decoration: none; }
+.zurueck-link:hover { color: var(--stahl-dunkel); }
+.betrag-zeile { display: flex; align-items: baseline; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.betrag-zeile > .kennzahl { margin-top: 0; }
+.kennzahl.klein { font-size: 28px; }
+.klein-text { font-size: 13px; }
+.offen-tabelle { margin-top: 16px; }
+.offen-zeile { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--linie); font-size: 13px; }
+.offen-datum { width: 80px; flex: none; }
+.offen-pos { flex: 1; min-width: 0; }
+.offen-h { width: 48px; flex: none; text-align: right; }
+.offen-betrag { width: 88px; flex: none; text-align: right; font-weight: 500; }
+.nur-mobil { display: none; }
+.positionsraster-kacheln { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.poskachel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 6px 8px; border: 0; border-radius: var(--radius-karte); background: var(--leiste); color: var(--text); cursor: pointer; font: inherit; min-width: 0; }
+.poskachel[aria-pressed="true"] { background: var(--text); color: var(--weiss); }
+.poskachel-nr { font-size: 15px; font-weight: 600; }
+.poskachel-name { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .nur-mobil { display: block; }
+  /* iPhone.dc.html: Timer zuerst, darunter Positionen, dann die Kennzahlen kompakt */
+  .projektseite > .zweispaltig, .projektseite .spalte-haupt, .projektseite .spalte-seite { display: contents; }
+  .projektseite > *, .projektseite .spalte-haupt > *, .projektseite .spalte-seite > * { order: 5; }
+  .projektseite > .seitenkopf { order: 0; }
+  .projektseite .timerkarte { order: 1; }
+  .projektseite .positionsraster { order: 2; margin-top: -8px; }
+  .projektseite > .raster-kacheln { order: 3; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .projektseite > .hinweisband { order: 4; }
+  .projektseite > .raster-kacheln .kachel { padding: 16px; }
+  .projektseite > .raster-kacheln .kennzahl { font-size: 22px; }
+  .projektseite > .raster-kacheln .kachel-unter { font-size: 12px; }
+}
+
+/* Projektformular nach Index B (ProjektForm.dc.html) */
+.kopf.fokus .kopf-aktionen { gap: 8px; }
+.raster-zwei { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 24px; align-items: start; }
+.feldreihe-drei { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 16px; }
+@media (max-width: 1180px) { .feldreihe-drei { grid-template-columns: 1fr 1fr; } .feldreihe-drei > :last-child { grid-column: 1 / -1; } }
+.feldreihe-schaetzung { display: grid; grid-template-columns: 140px 1fr; gap: 16px; align-items: end; }
+.feldreihe-schaetzung .reglerzeile .regler { max-width: none; }
+.umschalter.voll { display: flex; }
+.umschalter.voll button { flex: 1; padding: 0 8px; }
+.soll-kachel { display: flex; align-items: baseline; gap: 12px; padding: 16px; border-radius: var(--radius-karte); background: var(--leiste); font-size: 13px; }
+.soll-wert { font-size: 20px; font-weight: 600; color: var(--stahl); }
+.farbwahl { display: flex; gap: 8px; flex-wrap: wrap; }
+.farbpunkt { position: relative; width: 36px; height: 36px; border: 0; border-radius: 50%; cursor: pointer; padding: 0; }
+.farbpunkt::after { content: ""; position: absolute; inset: -4px; }
+.farbpunkt[aria-checked="true"] { box-shadow: 0 0 0 2px var(--weiss), 0 0 0 4px var(--text); }
+.satzkachel { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; border: 1px solid var(--linie); border-radius: var(--radius-karte); background: var(--weiss); cursor: pointer; font-size: 14px; }
+.satzkachel[aria-checked="true"] { border: 1.5px solid var(--text); }
+.satzkachel:focus-visible { outline: 2px solid var(--stahl); outline-offset: 2px; }
+.satzpunkt { width: 20px; height: 20px; flex: none; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #A1A1A6; }
+.satzkachel[aria-checked="true"] .satzpunkt { border: 6px solid var(--stahl); }
+.satzeingabe { display: inline-flex; align-items: center; gap: 4px; font-size: 15px; }
+.feld.satzfeld { width: 96px; height: 40px; font-weight: 600; }
+.satzkachel > .fett { font-size: 15px; }
+.raster-zwei .positionsform { max-width: none; grid-template-columns: 56px 1fr 88px 44px; grid-template-areas: "nr bez h x" ". art art ."; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--leiste); }
+.raster-zwei .positionsform > :nth-child(1) { grid-area: nr; text-align: center; font-weight: 600; }
+.raster-zwei .positionsform > :nth-child(2) { grid-area: bez; }
+.raster-zwei .positionsform > :nth-child(3) { grid-area: h; text-align: right; }
+.raster-zwei .positionsform > :nth-child(4) { grid-area: art; justify-self: start; width: auto; min-width: 160px; }
+.raster-zwei .positionsform .feld:nth-child(4) { height: 32px; padding-top: 0; padding-bottom: 0; font-size: 12px; }
+.raster-zwei .positionsform > :nth-child(5) { grid-area: x; }
+.raster-zwei .positionsform .feld { height: 40px; font-size: 13px; }
+.raster-zwei .positionsform.kopfzeile { border-bottom: 0; padding-bottom: 0; }
+.raster-zwei .positionsform.kopfzeile > :nth-child(4) { display: none; }
+.umschalter.voll { width: 100%; box-sizing: border-box; }
+.zeile.umbruch { flex-wrap: wrap; }
+.zeile.umbruch > .fuellung { flex: 1 1 180px; }
+@media (max-width: 640px) {
+  .feldreihe-schaetzung { grid-template-columns: 1fr; }
+  .kopf.fokus { flex-wrap: wrap; }
+  .kopf.fokus .kopf-aktionen { order: 0; width: auto; }
+}
 .seite > .umschalter { align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .seite > .umschalter::-webkit-scrollbar { display: none; }
 .umschalter button .sekundaer { font-weight: 400; }
@@ -545,6 +650,13 @@ a.kopf-status:hover { color: var(--text); }
 .at-kopf { min-height: 0; padding-top: 12px; padding-bottom: 12px; border-bottom-color: var(--linie); }
 .at-kopf:hover { background: none; }
 .tabelle-leer { padding: 48px 24px; text-align: center; font-size: 14px; color: var(--text-2); }
+/* Leerzustände (Zustaende.dc.html): gestrichelte Karte bzw. graue Kachel, ein Satz und ein Knopf */
+.leer-innen { padding: 24px; }
+.leerzustand { padding: 32px; border: 1px dashed var(--linie); border-radius: var(--radius-karte); }
+.leerzustand.grau { border: 0; background: var(--leiste); }
+.leerzustand-titel { font-size: 17px; font-weight: 600; }
+.leerzustand .zeile-hinweis { font-size: 13px; }
+.kachel .leerzustand { padding: 0; border: 0; }
 .kette { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kettenglied { position: relative; padding: 3px 10px; border-radius: var(--radius-pille); border: 1px solid var(--linie); background: var(--weiss); font: inherit; font-size: 11px; color: var(--text-2); }
 button.kettenglied { cursor: pointer; }
@@ -706,9 +818,6 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1
   .zeile:has(.wahlreihe) { flex-wrap: wrap; }
   .zeile:has(.wahlreihe) > .fuellung, .zeile:has(.regler) > .fuellung { flex-basis: 100%; }
   .zeile .regler { flex: 1; }
-  .projektzeile-werte { width: 100%; padding-left: 28px; gap: 8px 16px; }
-  .spalte-abgabe, .spalte-stunden { text-align: left; width: auto; }
-  .spalte-status, .spalte-plan { width: auto; }
   .positionsname { width: 100%; }
   .positionszeile { gap: 8px 16px; padding: 8px 0; }
   .meilenstein { display: grid; grid-template-columns: 44px 1fr; gap: 0 12px; align-items: start; }

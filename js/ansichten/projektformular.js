@@ -1,5 +1,5 @@
-// Projekt anlegen und bearbeiten. Für das Formular gibt es keinen eigenen Entwurf –
-// es nutzt Karten, Felder, Auswahlpillen und den Puffer-Regler aus dem Entwurf Index A.
+// Projekt anlegen und bearbeiten nach Index B (ProjektForm.dc.html): Abbrechen und Speichern in der Kopfzeile,
+// vier Karten (Projekt mit Farbe im Plan, Zeitraum und Aufwand mit Soll-Kachel, Abrechnung mit Satzwahl, Positionen).
 
 import { el, wahlPille, feldGruppe, zahlText, kreuzIcon, plusIcon } from '../ui.js';
 import * as zustand from '../zustand.js';
@@ -11,6 +11,8 @@ import { loeschKnopf } from './einstellungen.js';
 import { verkaufteStundenTeile } from '../kern/angebot.js';
 
 const FARBEN = ['#445F6E', '#7C93A0', '#B4C3CC'];
+// Wählbar wie im Entwurf: die drei Stahlblau-Töne und Grau
+const FARBEN_WAHL = [...FARBEN, '#A1A1A6'];
 const PRIO = [[1, 'hoch'], [2, 'normal'], [3, 'niedrig']];
 
 let entwurf = null; // bleibt beim Neuzeichnen erhalten, wird beim Seitenwechsel verworfen
@@ -26,13 +28,23 @@ function neuerEntwurf(d, p) {
     puffer: p?.puffer ?? d.einstellungen.standardPuffer,
     positionen: (p?.positionen ?? []).map((x) => ({ ...x, alt: x.nr, sollH: x.sollH ?? 0 })),
     abrechnungsart: p?.abrechnungsart ?? 'stunden', stundensatz: p?.stundensatz ?? '', pauschalpreis: p?.pauschalpreis ?? '',
+    satzEigen: p?.stundensatz > 0, farbe: p?.farbe ?? null,
     fehler: [],
   };
 }
 
 export function formularKontext(id) {
   const p = id && zustand.aktuell().projekte.find((x) => x.id === id);
-  return p ? [p.name, el('span', { class: 'sekundaer' }, ' · bearbeiten')] : ['Neues Projekt ', el('span', { class: 'sekundaer' }, '· noch nicht gespeichert')];
+  return p ? ['Projekt bearbeiten', el('span', { class: 'sekundaer' }, ' · nicht gespeichert')] : ['Neues Projekt ', el('span', { class: 'sekundaer' }, '· noch nicht gespeichert')];
+}
+
+/** Abbrechen und Speichern in der Kopfzeile (ProjektForm.dc.html) */
+export function formularKnoepfe(id) {
+  const p = id ? zustand.aktuell().projekte.find((x) => x.id === id) : null;
+  return [
+    el('a', { class: 'pille hoch', href: p ? `#/projekte/${p.id}` : '#/projekte' }, 'Abbrechen'),
+    el('button', { type: 'button', class: 'pille hoch haupt', 'data-fokus': 'pf-speichern', onclick: () => speichern(p) }, p ? 'Speichern' : 'Projekt anlegen'),
+  ];
 }
 
 export function projektformular(id = null) {
@@ -74,21 +86,31 @@ export function projektformular(id = null) {
           ? 'Zählt zur Auslastung und wird eingeplant.'
           : ['anfrage', 'angebot'].includes(f.status) ? 'Zählt noch nicht zur Auslastung.' : 'Wird nicht eingeplant.'),
       ]),
+      el('div', { class: 'feldgruppe' }, [
+        el('span', { class: 'feld-label', id: 'l-farbe' }, 'Farbe im Plan'),
+        el('div', { class: 'farbwahl', role: 'radiogroup', 'aria-labelledby': 'l-farbe' }, FARBEN_WAHL.map((fb, i) => el('button', {
+          type: 'button', role: 'radio', class: 'farbpunkt', style: `background:${fb}`, 'aria-checked': String((f.farbe ?? '').toUpperCase() === fb),
+          'aria-label': ['Stahlblau', 'Stahlblau hell', 'Stahlblau sehr hell', 'Grau'][i], 'data-fokus': `pf-farbe-${i}`,
+          onclick: () => { f.farbe = fb; neu(); },
+        }))),
+        f.farbe ? null : el('div', { class: 'zeile-hinweis' }, 'Ohne Wahl vergibt die App die nächste freie Farbe.'),
+      ]),
     ]),
   ]);
 
   // ----- Karte Zeitraum und Aufwand
   const summePos = f.positionen.reduce((a, x) => a + (Number(x.sollH) || 0), 0);
   const mitPositionen = f.positionen.length > 0;
-  const sollWert = el('div', { class: 'zeile-hinweis zahl' });
+  const sollWert = el('span', { class: 'soll-wert zahl' });
   const zeigeSoll = () => {
     const s = mitPositionen ? f.positionen.reduce((a, x) => a + (Number(x.sollH) || 0), 0) : Number(f.schaetzungH) || 0;
-    sollWert.textContent = `Soll = ${zahlText(s)} h + ${zahlText(f.puffer)} % = ${zahlText(soll({ schaetzungH: s, puffer: f.puffer }))} h`;
+    sollWert.textContent = `${zahlText(soll({ schaetzungH: s, puffer: f.puffer }))} h`;
   };
   const schaetzung = el('input', {
-    class: 'feld zahl', type: 'number', min: '0', step: '0.5', inputmode: 'decimal',
+    id: 'pf-schaetzung', class: 'feld zahl rechts', type: 'number', min: '0', step: '0.5', inputmode: 'decimal',
     value: mitPositionen ? String(summePos) : String(f.schaetzungH), disabled: mitPositionen,
-    oninput: () => { f.schaetzungH = schaetzung.value; zeigeSoll(); },
+    title: mitPositionen ? 'Summe der Positionen' : null,
+    oninput: () => { f.schaetzungH = schaetzung.value; zeigeSoll(); zeigeSumme(); },
   });
   const pufferWert = el('div', { class: 'stepper-wert zahl' }, `${zahlText(f.puffer)} %`);
   const regler = el('input', {
@@ -103,28 +125,30 @@ export function projektformular(id = null) {
   const karteAufwand = el('section', { class: 'karte', 'aria-labelledby': 'h-pa' }, [
     el('h2', { id: 'h-pa' }, 'Zeitraum und Aufwand'),
     el('div', { class: 'stapel gross' }, [
-      el('div', { class: 'feldpaar' }, [
+      el('div', { class: 'feldreihe-drei' }, [
         feldGruppe('Frühester Start', datum('start')),
-        feldGruppe('Deadline', datum('deadline'), 'Fester Termin, nach dem geplant wird'),
+        feldGruppe('Deadline', datum('deadline')),
+        el('div', { class: 'feldgruppe' }, [
+          el('span', { class: 'feld-label', id: 'l-prio' }, 'Priorität'),
+          el('div', { class: 'umschalter hoch voll', role: 'group', 'aria-labelledby': 'l-prio' }, PRIO.map(([k, n]) =>
+            el('button', { type: 'button', 'aria-pressed': String(f.prioritaet === k), 'data-fokus': `pf-prio-${k}`, title: 'Zählt bei gleicher Deadline', onclick: () => { f.prioritaet = k; neu(); } }, n))),
+        ]),
       ]),
-      el('div', { class: 'feldgruppe' }, [
-        el('span', { class: 'feld-label', id: 'l-prio' }, 'Priorität'),
-        el('div', { class: 'umschalter', role: 'group', 'aria-labelledby': 'l-prio' }, PRIO.map(([k, n]) =>
-          el('button', { type: 'button', 'aria-pressed': String(f.prioritaet === k), 'data-fokus': `pf-prio-${k}`, onclick: () => { f.prioritaet = k; neu(); } }, n))),
-        el('div', { class: 'zeile-hinweis' }, 'Zählt bei gleicher Deadline.'),
+      el('div', { class: 'feldreihe-schaetzung' }, [
+        el('div', { class: 'feldgruppe' }, [el('label', { class: 'feld-label', for: 'pf-schaetzung' }, 'Schätzung'), schaetzung]),
+        el('div', { class: 'feldgruppe' }, [
+          el('label', { class: 'feld-label', for: 'pf-puffer' }, 'Puffer · 0 bis 20 %'),
+          el('div', { class: 'reglerzeile' }, [regler, pufferWert]),
+        ]),
       ]),
-      feldGruppe('Schätzung in Stunden', schaetzung, mitPositionen ? 'Summe der Positionen' : null),
-      el('div', { class: 'feldgruppe' }, [
-        el('label', { class: 'feld-label', for: 'pf-puffer' }, 'Puffer'),
-        el('div', { class: 'reglerzeile' }, [regler, pufferWert]),
-        sollWert,
-        lw ? el('div', { class: 'zeile-hinweis' }, [
-          `Lernwert ${f.art}: ${lw.abweichung >= 0 ? '+' : '−'}${Math.abs(Math.round(lw.abweichung * 100))} % aus ${lw.anzahl} Projekten. `,
-          empf > f.puffer
-            ? el('button', { type: 'button', class: 'textknopf', onclick: () => { f.puffer = empf; neu(); } }, `${zahlText(empf)} % übernehmen`)
-            : 'Dein Puffer passt dazu.',
-        ]) : null,
-      ]),
+      mitPositionen ? el('div', { class: 'zeile-hinweis ohne-abstand' }, 'Schätzung = Summe der Positionen') : null,
+      el('div', { class: 'soll-kachel' }, [el('span', { class: 'fuellung sekundaer' }, 'Soll = Schätzung + Puffer'), sollWert]),
+      lw ? el('div', { class: 'zeile-hinweis ohne-abstand' }, [
+        `Lernwert ${f.art}: ${lw.abweichung >= 0 ? '+' : '−'}${Math.abs(Math.round(lw.abweichung * 100))} % aus ${lw.anzahl} Projekten. `,
+        empf > f.puffer
+          ? el('button', { type: 'button', class: 'textknopf', onclick: () => { f.puffer = empf; neu(); } }, `${zahlText(empf)} % übernehmen`)
+          : 'Dein Puffer passt dazu.',
+      ]) : null,
     ]),
   ]);
 
@@ -139,9 +163,7 @@ export function projektformular(id = null) {
   // Summe der Positionen; bei Projekten aus einem Angebot der Vergleich mit den verkauften Stunden
   // (ProjektForm.dc.html zeigt „x h über Soll“ – hier gegen das Angebot, weil das Soll nach der Regel aus Schritt 4
   // immer der Summe folgt; Nachträge zählen zu den verkauften Stunden. Entscheidung vom 21.11.2026)
-  const summeZeile = el('div', { class: 'knopfreihe eng mit-abstand-mittel', role: 'status' });
-  // Herkunft der verkauften Stunden steht immer darunter (Auflage vom 22.11.2026), damit Stunden,
-  // die als Nachtrag oder Regie gedeckt sind, auch dann sichtbar bleiben, wenn der Chip schweigt.
+  const summeZeile = el('div', { class: 'knopfreihe eng', role: 'status' });
   const herkunftZeile = el('p', { class: 'zeile-hinweis zahl' });
   const zeigeSumme = () => {
     const sum = f.positionen.reduce((a, y) => a + (Number(y.sollH) || 0), 0);
@@ -160,10 +182,10 @@ export function projektformular(id = null) {
     }
   };
   zeigeSumme();
-  const kartePositionen = el('section', { class: 'karte ganze-breite', 'aria-labelledby': 'h-pp' }, [
+  const kartePositionen = el('section', { class: 'karte', 'aria-labelledby': 'h-pp' }, [
     el('div', { class: 'kartenkopf' }, [
       el('h2', { id: 'h-pp', class: 'fuellung' }, 'Positionen'),
-      el('button', { type: 'button', class: 'pille', 'data-fokus': 'pf-pos-neu', onclick: neuePosition }, [plusIcon(), 'Position']),
+      f.positionen.length ? summeZeile : null,
     ]),
     f.positionen.length
       ? el('div', { class: 'mit-abstand' }, [
@@ -197,10 +219,10 @@ export function projektformular(id = null) {
               onclick: () => { f.positionen.splice(i, 1); neu(); },
             }, [kreuzIcon()])]);
           }),
-          summeZeile,
           herkunftZeile,
         ])
       : el('p', { class: 'zeile-hinweis' }, 'Optional. Mit Positionen siehst du Soll-Ist je Position und buchst Zeit darauf.'),
+    el('button', { type: 'button', class: 'pille gross gestrichelt mit-abstand', 'data-fokus': 'pf-pos-neu', onclick: neuePosition }, 'Position hinzufügen'),
   ]);
 
   // ----- Fehler und Knöpfe
@@ -211,43 +233,61 @@ export function projektformular(id = null) {
       ])
     : null;
 
-  const knoepfe = el('div', { class: 'knopfreihe' }, [
-    el('button', { type: 'button', class: 'pille haupt', 'data-fokus': 'pf-speichern', onclick: () => speichern(p) }, p ? 'Speichern' : 'Projekt anlegen'),
-    el('a', { class: 'pille', href: p ? `#/projekte/${p.id}` : '#/projekte' }, 'Abbrechen'),
-    el('div', { class: 'fuellung' }),
-    p ? loeschKnopf('Projekt löschen', () => loeschen(p)) : null,
-  ]);
+  // Abbrechen und Speichern stehen in der Kopfzeile (formularKnoepfe), unten nur noch Löschen
+  const knoepfe = p ? el('div', { class: 'knopfreihe' }, [el('div', { class: 'fuellung' }), loeschKnopf('Projekt löschen', () => loeschen(p))]) : null;
 
   return el('div', { class: 'seite' }, [
     el('div', {}, [
-      el('div', { class: 'label' }, p ? 'Projekt bearbeiten' : 'Projekt anlegen'),
-      el('h1', { class: 'mit-abstand' }, p ? p.name : 'Neues Projekt'),
+      el('a', { class: 'zurueck-link klein-text', href: p ? `#/projekte/${p.id}` : '#/projekte' }, p ? '‹ Projekt' : '‹ Projekte'),
+      el('h1', { class: 'mit-abstand-klein' }, p ? p.name : 'Neues Projekt'),
     ]),
-    el('div', { class: 'raster-karten' }, [karteProjekt, karteAufwand, abrechnungKarte(d, f), kartePositionen]),
     fehler,
+    el('div', { class: 'raster-zwei' }, [karteProjekt, karteAufwand, abrechnungKarte(d, f), kartePositionen]),
     knoepfe,
   ]);
 }
 
-// ----- Karte Abrechnung: nach Stunden (Satz vom Kunden oder eigener) oder Pauschalpreis
+// ----- Karte Abrechnung (ProjektForm.dc.html): nach Stunden mit Satzwahl als zwei Kacheln, oder Pauschalpreis
 function abrechnungKarte(d, f) {
   const kunde = kundeVon(d, { kunde: f.kunde });
   const zahlFeld = (feld, attrs) => {
-    const i = el('input', { class: 'feld zahl', type: 'number', min: '0', step: '0.01', inputmode: 'decimal', value: String(f[feld] ?? ''), oninput: () => { f[feld] = i.value; }, ...attrs });
+    const i = el('input', { class: 'feld zahl rechts', type: 'number', min: '0', step: '0.01', inputmode: 'decimal', value: String(f[feld] ?? ''), oninput: () => { f[feld] = i.value; attrs.nachher?.(); }, ...attrs, nachher: null });
     return i;
   };
+  const satzKachel = (eigen, inhalt, wert) => el('div', {
+    role: 'radio', tabindex: '0', class: 'satzkachel', 'aria-checked': String(f.satzEigen === eigen), 'data-fokus': `pf-satz-${eigen ? 'eigen' : 'kunde'}`,
+    onclick: (e) => { if (e.target.tagName === 'INPUT' || f.satzEigen === eigen) return; f.satzEigen = eigen; zustand.neuZeichnen(); },
+    onkeydown: (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target.tagName !== 'INPUT') { e.preventDefault(); f.satzEigen = eigen; zustand.neuZeichnen(); } },
+  }, [el('span', { class: 'satzpunkt', 'aria-hidden': 'true' }), el('span', { class: 'fuellung' }, inhalt), wert]);
+
+  let inhalt;
+  if (f.abrechnungsart === 'pauschal') {
+    const proStunde = el('div', { class: 'zeile-hinweis ohne-abstand zahl' });
+    const zeige = () => {
+      const sollH = soll({ schaetzungH: f.positionen.length ? f.positionen.reduce((a, x) => a + (Number(x.sollH) || 0), 0) : Number(f.schaetzungH) || 0, puffer: f.puffer });
+      const preis = Number(f.pauschalpreis);
+      proStunde.textContent = preis > 0 && sollH > 0 ? `Entspricht ${euro(preis / sollH)} je geplanter Stunde.` : 'Die Stunden zählen weiter für die Planung. Die App zeigt dir, was eine Stunde dabei wert war.';
+    };
+    zeige();
+    inhalt = [
+      feldGruppe('Pauschalpreis netto', zahlFeld('pauschalpreis', { placeholder: 'z. B. 4800', step: '1', nachher: zeige })),
+      proStunde,
+    ];
+  } else {
+    const eigenFeld = zahlFeld('stundensatz', { placeholder: '…', 'aria-label': 'Eigener Stundensatz in €', class: 'feld zahl rechts satzfeld', disabled: !f.satzEigen, 'data-fokus': 'pf-satz-feld' });
+    inhalt = [el('div', { class: 'stapel', role: 'radiogroup', 'aria-label': 'Stundensatz' }, [
+      satzKachel(false, kunde?.stundensatz ? `Satz des Kunden · ${kunde.name}` : 'Satz des Kunden · noch keiner eingetragen',
+        el('span', { class: 'fett zahl' }, kunde?.stundensatz ? `${euro(kunde.stundensatz)}/h` : '–')),
+      satzKachel(true, 'Eigener Satz für dieses Projekt', el('span', { class: 'satzeingabe fett zahl' }, [eigenFeld, ' €/h'])),
+    ]),
+    kunde?.stundensatz ? null : el('div', { class: 'zeile-hinweis ohne-abstand' }, 'Den Satz je Kunde trägst du in den Einstellungen unter Abrechnung ein.')];
+  }
   return el('section', { class: 'karte', 'aria-labelledby': 'h-pabr' }, [
     el('h2', { id: 'h-pabr' }, 'Abrechnung'),
     el('div', { class: 'stapel gross' }, [
-      el('div', { class: 'umschalter', role: 'group', 'aria-label': 'Abrechnungsart' }, ABRECHNUNGSART.map((a) =>
+      el('div', { class: 'umschalter hoch', role: 'group', 'aria-label': 'Abrechnungsart' }, ABRECHNUNGSART.map((a) =>
         el('button', { type: 'button', 'aria-pressed': String(f.abrechnungsart === a.id), 'data-fokus': `pf-abr-${a.id}`, onclick: () => { f.abrechnungsart = a.id; zustand.neuZeichnen(); } }, a.name))),
-      f.abrechnungsart === 'pauschal'
-        ? feldGruppe('Pauschalpreis in € (netto)', zahlFeld('pauschalpreis', { placeholder: 'z. B. 4800', step: '1' }),
-            'Die Stunden zählen weiter für die Planung. Die App zeigt dir, was eine Stunde dabei wert war.')
-        : feldGruppe('Stundensatz in € (netto)', zahlFeld('stundensatz', { placeholder: kunde?.stundensatz ? `vom Kunden: ${zahlText(kunde.stundensatz, 2)}` : 'z. B. 85' }),
-            kunde?.stundensatz
-              ? `Leer lassen = Satz des Kunden (${euro(kunde.stundensatz)}). Nur ausfüllen, wenn dieser Auftrag anders abgerechnet wird.`
-              : 'Den Satz je Kunde trägst du in den Einstellungen unter Abrechnung ein. Hier nur, wenn dieser Auftrag anders abgerechnet wird.'),
+      ...inhalt,
     ]),
   ]);
 }
@@ -262,7 +302,7 @@ function pruefen(f) {
   if (nrs.some((x) => !x)) fehler.push('Jede Position braucht eine Nummer.');
   if (new Set(nrs).size !== nrs.length) fehler.push('Positionsnummern doppelt.');
   if (f.positionen.some((x) => !(Number(x.sollH) >= 0))) fehler.push('Soll-Stunden einer Position sind ungültig.');
-  if (f.stundensatz !== '' && !(Number(f.stundensatz) >= 0)) fehler.push('Der Stundensatz ist keine gültige Zahl.');
+  if (f.abrechnungsart === 'stunden' && f.satzEigen && f.stundensatz !== '' && !(Number(f.stundensatz) >= 0)) fehler.push('Der Stundensatz ist keine gültige Zahl.');
   if (f.pauschalpreis !== '' && !(Number(f.pauschalpreis) >= 0)) fehler.push('Der Pauschalpreis ist keine gültige Zahl.');
   return fehler;
 }
@@ -279,7 +319,7 @@ async function speichern(p) {
     nr: f.nr.trim(), name: f.name.trim(), kunde: f.kunde.trim(), art: f.art.trim(), status: f.status,
     start: f.start || '', deadline: f.deadline || '', prioritaet: f.prioritaet, schaetzungH, puffer: f.puffer, positionen,
     abrechnungsart: f.abrechnungsart,
-    stundensatz: f.abrechnungsart === 'stunden' && f.stundensatz !== '' && Number(f.stundensatz) > 0 ? Math.round(Number(f.stundensatz) * 100) / 100 : null,
+    stundensatz: f.abrechnungsart === 'stunden' && f.satzEigen && f.stundensatz !== '' && Number(f.stundensatz) > 0 ? Math.round(Number(f.stundensatz) * 100) / 100 : null,
     pauschalpreis: f.abrechnungsart === 'pauschal' && f.pauschalpreis !== '' ? Math.round(Number(f.pauschalpreis) * 100) / 100 : null,
   };
   const id = p?.id ?? neueId();
@@ -295,10 +335,10 @@ async function speichern(p) {
       for (const x of f.positionen) {
         if (x.alt && x.alt !== x.nr) d.zeiteintraege.forEach((z) => { if (z.projektId === p.id && z.positionNr === x.alt) z.positionNr = x.nr; });
       }
-      Object.assign(alt, werte);
+      Object.assign(alt, werte, f.farbe ? { farbe: f.farbe } : {});
     } else {
       const fest = d.projekte.filter((x) => STATUS_FEST.includes(x.status)).length;
-      d.projekte.push({ id, farbe: FARBEN[fest % FARBEN.length], ...werte });
+      d.projekte.push({ id, farbe: f.farbe ?? FARBEN[fest % FARBEN.length], ...werte });
       if (werte.deadline) {
         d.meilensteine.push({ id: neueId(), projektId: id, datum: werte.deadline, titel: 'Abgabe', typ: 'deadline', notiz: '', erledigt: false, erinnerungTage: [7, 2] });
       }

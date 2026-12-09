@@ -1,7 +1,8 @@
-// Projektliste. Für die Liste gibt es keinen eigenen Entwurf – sie nutzt Seitenkopf, Umschalter,
-// Zeilen, Statuschips und Farbstreifen aus dem Entwurf Index A.
+// Projektliste nach Index B (Projektliste.dc.html): Titel „Projekte“, Filter als Pillen,
+// je Projekt eine graue Kachel mit Farbstreifen, Status, Plan, Balken Ist/Soll, Abgabe und Startknopf.
 
 import { el, plusIcon, zahlText } from '../ui.js';
+import { abrechnungsText } from './projekt.js';
 import * as zustand from '../zustand.js';
 import { STATUS_FEST, soll, ist } from '../kern/daten.js';
 import { plane } from '../kern/planung.js';
@@ -28,52 +29,51 @@ export function projektliste() {
   const anzahl = (x) => d.projekte.filter((p) => !x.status || x.status.includes(p.status)).length;
 
   return el('div', { class: 'seite' }, [
-    el('div', { class: 'seitenkopf' }, [
-      el('div', {}, [
-        el('div', { class: 'label' }, 'Projekte'),
-        el('h1', {}, 'Alle Projekte'),
-      ]),
-      el('a', { class: 'pille haupt', href: '#/projekte/neu' }, [plusIcon(), 'Projekt anlegen']),
+    el('div', { class: 'seitenkopf mitte' }, [
+      el('h1', {}, 'Projekte'),
+      el('a', { class: 'pille haupt gross', href: '#/projekte/neu' }, [plusIcon(), 'Projekt anlegen']),
     ]),
-    el('div', { class: 'umschalter', role: 'group', 'aria-label': 'Projekte filtern' }, FILTER.map((x) =>
+    el('div', { class: 'filterpillen', role: 'group', 'aria-label': 'Projekte filtern' }, FILTER.map((x) =>
       el('button', {
-        type: 'button', 'aria-pressed': String(x.id === filter), 'data-fokus': `filter-${x.id}`,
+        type: 'button', class: 'pille filter', 'aria-pressed': String(x.id === filter), 'data-fokus': `filter-${x.id}`,
         onclick: () => { filter = x.id; zustand.neuZeichnen(); },
-      }, [x.name, el('span', { class: 'sekundaer zahl' }, ` ${anzahl(x)}`)]))),
-    el('section', { class: 'karte', 'aria-label': 'Projektliste' }, projekte.length
-      ? projekte.map((p, i) => projektZeile(d, plan, p, i === projekte.length - 1, stoppuhr.zuletzt()[0]?.projektId))
-      : [el('p', { class: 'zeile-hinweis' }, filter === 'aktiv' ? 'Keine laufenden Projekte. Leg eins an oder schau bei den Anfragen.' : 'Hier ist nichts.')]),
+      }, [x.name, el('span', { class: 'filter-zahl zahl' }, ` ${anzahl(x)}`)]))),
+    projekte.length
+      ? el('section', { class: 'projektkacheln', 'aria-label': 'Projektliste' }, projekte.map((p) => projektKachel(d, plan, p, stoppuhr.zuletzt()[0]?.projektId)))
+      : el('section', { class: 'karte', 'aria-label': 'Projektliste' }, [el('p', { class: 'zeile-hinweis' }, filter === 'aktiv' ? 'Keine laufenden Projekte. Leg eins an oder schau bei den Anfragen.' : 'Hier ist nichts.')]),
   ]);
 }
 
 // Aktive Aufträge bekommen den Startknopf für den Schnellstart (Timer.dc.html)
 const MIT_START = ['auftrag', 'laeuft'];
 
-function projektZeile(d, plan, p, letzte, zuletztId) {
-  const zeile = projektLink(d, plan, p, letzte);
-  if (!MIT_START.includes(p.status)) return zeile;
-  return el('div', { class: `zeile-mit-start${letzte ? ' ohne-linie' : ''}` }, [zeile, startKnopf(p, { hervor: p.id === zuletztId })]);
-}
-
-function projektLink(d, plan, p, letzte) {
+function projektKachel(d, plan, p, zuletztId) {
   const sollH = soll(p);
   const istH = ist(d, p.id);
   const info = STATUS_FEST.includes(p.status) ? plan.projekte[p.id] : null;
-  const unter = [p.nr, p.art, p.kunde].filter(Boolean).join(' · ');
-  return el('a', { class: `zeile projektzeile${letzte ? ' ohne-linie' : ''}`, href: `#/projekte/${p.id}` }, [
+  const anfrage = ['anfrage', 'angebot'].includes(p.status);
+  const angebot = anfrage ? (d.angebote ?? []).find((a) => a.projektId === p.id) : null;
+  // Unterzeile wie im Entwurf: Kunde · nach Stunden/pauschal (Anfragen: Angebot AN …), vorne die Projektnummer
+  const unter = [p.nr, p.kunde, angebot ? `Angebot ${angebot.nummer}` : abrechnungsText(p)].filter(Boolean).join(' · ');
+  const anteil = sollH > 0 ? Math.min(100, (istH / sollH) * 100) : 0;
+  return el('div', { class: 'projektkachel' }, [
     el('span', {
-      class: `farbstreifen${['anfrage', 'angebot'].includes(p.status) ? ' anfrage' : ''}`, 'aria-hidden': 'true',
-      style: p.farbe && !['anfrage', 'angebot'].includes(p.status) ? `background:${p.farbe}` : null,
+      class: `farbstreifen${anfrage ? ' anfrage' : ''}`, 'aria-hidden': 'true',
+      style: p.farbe && !anfrage ? `background:${p.farbe}` : null,
     }),
-    el('div', { class: 'fuellung' }, [
+    el('a', { class: 'projektkachel-name', href: `#/projekte/${p.id}` }, [
       el('div', { class: 'zeile-titel' }, p.name),
       unter ? el('div', { class: 'zeile-hinweis' }, unter) : null,
     ]),
-    el('div', { class: 'projektzeile-werte' }, [
-      el('span', { class: 'spalte-status' }, statusChip(p)),
+    el('div', { class: 'projektkachel-chips' }, [
+      el('span', { class: 'spalte-status' }, (() => { const c = statusChip(p); if (anfrage) c.classList.add('rand-stahl'); else if (!STATUS_FEST.includes(p.status)) c.classList.add('weiss'); return c; })()),
       el('span', { class: 'spalte-plan' }, info ? planChip(info.status) : null),
-      el('span', { class: 'zeile-text zahl spalte-stunden' }, `${zahlText(istH)} / ${zahlText(sollH)} h`),
-      el('span', { class: 'zeile-hinweis zahl spalte-abgabe' }, p.deadline ? `Abgabe ${tagKurz(ausText(p.deadline))}` : 'ohne Deadline'),
     ]),
+    el('div', { class: 'spalte-istsoll' }, [
+      el('div', { class: 'istsoll-text zahl' }, [el('span', { class: 'sekundaer' }, 'Ist / Soll'), el('span', { class: 'fett' }, `${zahlText(istH)} / ${zahlText(sollH)} h`)]),
+      el('div', { class: 'istsoll-balken', 'aria-hidden': 'true' }, el('div', { class: istH > sollH ? 'drueber' : null, style: `width:${anteil.toFixed(0)}%` })),
+    ]),
+    el('div', { class: 'spalte-abgabe zahl' }, [el('div', { class: 'klein-label' }, 'Abgabe'), p.deadline ? tagKurz(ausText(p.deadline)) : '–']),
+    el('div', { class: 'spalte-start' }, MIT_START.includes(p.status) ? startKnopf(p, { hervor: p.id === zuletztId }) : null),
   ]);
 }

@@ -1,5 +1,6 @@
-// Projektseite nach Entwurf Index A (Projekt.dc.html): Kennzahlen Soll, Ist, Rest, Prognose,
-// Meilensteine und Deadlines, Soll-Ist je Position, Zeit buchen, Lernwert aus abgeschlossenen Projekten.
+// Projektseite nach Index B (Projektseite.dc.html): Kopf mit „‹ Projekte“, Kennzahlen Soll, Ist, Rest,
+// Prognose, Offen, Zeitstopper, Soll-Ist je Position, Offen zur Abrechnung, Karte für Pauschalprojekte.
+// Dazu aus Index A: Meilensteine, Zeit buchen, Lernwert.
 
 import { el, stepper, wahlPille, feldGruppe, zahlText, hakenIcon, glockeIcon, kreuzIcon, plusIcon } from '../ui.js';
 import * as zustand from '../zustand.js';
@@ -11,9 +12,9 @@ import { lernwerte, LERNWERT_AB } from '../kern/lernwert.js';
 import { ausText, alsText, plusTage, tagKurz, isoWoche } from '../kern/datum.js';
 import { loeschKnopf } from './einstellungen.js';
 import { meilensteineExportieren } from './kalender.js';
-import { timerKarte } from './zeitstopper.js';
+import { timerKarte, positionsRaster } from './zeitstopper.js';
 import { eintragBearbeiten, minutenAus, runden, STANDARD_RUNDUNG } from '../kern/timer.js';
-import { rechnungenVon } from '../kern/rechnung.js';
+import { rechnungenVon, offenUebersicht } from '../kern/rechnung.js';
 import { rechnungsZeilen, ZUSAMMENFASSEN, STANDARD_ZUSAMMENFASSEN, abrechnungUeberblick, euro, stundensatz } from '../kern/abrechnung.js';
 import { buchungEintraege, kmPreisVon, fahrtText, FAHRT_ART, LEISTUNG_ART, leistungArt } from '../kern/fahrt.js';
 
@@ -31,6 +32,22 @@ export function statusChip(p) {
 }
 
 /** „1 Woche und 2 Tage vorher“, „am Tag“, „keine Erinnerung“ */
+/** „nach Stunden“ oder „pauschal“ (Unterzeile in Liste und Kopf, Projektliste.dc.html) */
+export function abrechnungsText(p) {
+  return p.abrechnungsart === 'pauschal' ? 'pauschal' : 'nach Stunden';
+}
+
+/** Unterzeile im Kopf wie im Entwurf: „Kunde · nach Stunden · 72,00 €/h vom Kunden · Abgabe Fr 27.11.“ */
+function kopfZeile(d, p) {
+  let satz = null;
+  if (p.abrechnungsart === 'pauschal') satz = p.pauschalpreis > 0 ? euro(p.pauschalpreis) : null;
+  else {
+    const s = stundensatz(d, p);
+    if (s.satz) satz = `${euro(s.satz)}/h ${s.quelle === 'kunde' ? 'vom Kunden' : 'für diesen Auftrag'}`;
+  }
+  return [p.kunde, abrechnungsText(p), satz, p.deadline && `Abgabe ${tagKurz(ausText(p.deadline))}`].filter(Boolean).join(' · ');
+}
+
 export function erinnerungText(tage = []) {
   const vorher = [...new Set(tage)].filter((t) => t > 0).sort((a, b) => b - a).map((t) =>
     t % 7 === 0 ? `${t / 7} ${t === 7 ? 'Woche' : 'Wochen'}` : `${t} ${t === 1 ? 'Tag' : 'Tage'}`);
@@ -70,30 +87,32 @@ export function projektseite(id) {
   const info = STATUS_FEST.includes(p.status) ? plan.projekte[p.id] : null;
   const spaet = STATUS_SPAETEST.includes(p.status) && p.deadline ? spaetesterStart(d, p.id, { ...optionen, plan }) : null;
 
-  const datumZeile = [p.start && `Start ${tagKurz(ausText(p.start))}`, p.deadline && `Abgabe ${tagKurz(ausText(p.deadline))}`].filter(Boolean).join(' · ');
+  const unterzeile = kopfZeile(d, p);
 
-  return el('div', { class: 'seite' }, [
+  return el('div', { class: 'seite projektseite' }, [
     el('div', { class: 'seitenkopf' }, [
       el('div', {}, [
-        el('div', { class: 'label' }, `Projekt${p.nr ? ` ${p.nr}` : ''}${p.art ? ` · ${p.art}` : ''}`),
+        el('div', { class: 'kopf-zurueck-zeile' }, [
+          el('a', { class: 'zurueck-link', href: '#/projekte' }, '‹ Projekte'),
+          p.nr || p.art ? el('span', { class: 'sekundaer' }, ` · ${[p.nr, p.art].filter(Boolean).join(' · ')}`) : null,
+        ]),
         el('h1', {}, p.positionen.length ? `${p.name} · ${p.positionen.length} ${p.positionen.length === 1 ? 'Position' : 'Positionen'}` : p.name),
         el('div', { class: 'knopfreihe mit-abstand-mittel' }, [
           statusChip(p),
-          datumZeile ? el('span', { class: 'zeile-text sekundaer zahl' }, datumZeile) : null,
-          p.kunde ? el('span', { class: 'zeile-text sekundaer' }, `· ${p.kunde}`) : null,
+          unterzeile ? el('span', { class: 'zeile-text sekundaer zahl' }, unterzeile) : null,
         ]),
       ]),
       el('div', { class: 'knopfreihe' }, [
         ['anfrage', 'angebot'].includes(p.status) ? el('a', { class: 'pille hoch', href: `#/anfragen/${p.id}` }, 'Anfrage prüfen') : null,
         STATUS_FEST.includes(p.status) || ['abgeschlossen', 'pausiert'].includes(p.status) ? el('a', { class: 'pille hoch', href: `#/projekte/${p.id}/nachkalkulation` }, 'Nachkalkulation') : null,
-        el('a', { class: 'pille hoch', href: `#/projekte/${p.id}/bearbeiten` }, 'Projekt bearbeiten'),
+        el('a', { class: 'pille hoch', href: `#/projekte/${p.id}/bearbeiten` }, 'Bearbeiten'),
       ]),
     ]),
     kennzahlen(d, p, plan, info, spaet),
     hinweise(p, info, spaet, optionen.heute),
     el('div', { class: 'zweispaltig' }, [
-      el('div', { class: 'spalte-haupt' }, [timerKarte(d, p, s), meilensteine(d, p, s), sollIst(d, p)]),
-      el('aside', { class: 'spalte-seite' }, [zeitBuchen(d, p, s), abrechnungKarte(d, p), lernwertKarte(d, p)]),
+      el('div', { class: 'spalte-haupt' }, [timerKarte(d, p, s), positionsRaster(p), meilensteine(d, p, s), sollIst(d, p)]),
+      el('aside', { class: 'spalte-seite' }, [zeitBuchen(d, p, s), abrechnungKarte(d, p), pauschalKarte(d, p), lernwertKarte(d, p)]),
     ]),
   ]);
 }
@@ -142,7 +161,17 @@ function kennzahlen(d, p, plan, info, spaet) {
     kachel('Ist', `${zahlText(istH)} h`, `${pct} % vom Soll`),
     kachel('Rest', `${zahlText(restH)} h`, restText),
     prognose,
+    offenKachel(d, p),
   ]);
+}
+
+/** Fünfte Kachel „Offen“ (Projektseite.dc.html): was noch nicht abgerechnet ist, in Euro */
+function offenKachel(d, p) {
+  if (['anfrage', 'angebot', 'abgesagt'].includes(p.status)) return null;
+  const o = offenUebersicht(d, zustand.heute()).find((x) => x.projekt.id === p.id);
+  if (!o) return kachel('Offen', euro(0), ist(d, p.id) > 0 ? 'alles abgerechnet' : 'noch nichts gebucht');
+  if (o.offenBetrag == null) return kachel('Offen', `${zahlText(o.offenH, 2)} h`, 'noch nicht abgerechnet · Satz fehlt');
+  return kachel('Offen', euro(o.offenBetrag), o.art === 'pauschal' ? 'pauschal, noch nicht abgerechnet' : 'noch nicht abgerechnet');
 }
 
 /** Hinweisband unter den Kennzahlen: spätester Start und offene Punkte (Terminrisiko), je eine Zeile */
@@ -591,38 +620,75 @@ function abrechnungKarte(d, p) {
   const art = ZUSAMMENFASSEN.find((x) => x.id === (d.einstellungen.abrechnungZusammenfassen ?? STANDARD_ZUSAMMENFASSEN));
   const gezeigt = zeilen.slice(-5).reverse();
   const summeH = zeilen.reduce((a, z) => a + z.stunden, 0);
+  const o = offenUebersicht(d, zustand.heute()).find((x) => x.projekt.id === p.id);
 
-  let kopf, unter;
+  // Kopf wie im Entwurf: Betrag groß, daneben „12 h · netto“
+  let kopf, neben, unter = null;
   if (u.art === 'pauschal') {
-    kopf = u.pauschalpreis ? euro(u.pauschalpreis) : 'Pauschal';
-    unter = u.pauschalpreis
-      ? (u.effektiverSatz ? `Pauschal · bisher ${zahlText(u.istH, 2)} h, also ${euro(u.effektiverSatz)} je Stunde` : 'Pauschal · noch keine Stunden gebucht')
-      : 'Pauschal · Preis noch nicht eingetragen';
+    kopf = euro(o?.offenBetrag ?? 0);
+    neben = u.pauschalpreis ? `von ${euro(u.pauschalpreis)} pauschal · netto` : 'pauschal · Preis fehlt';
+    if (!u.pauschalpreis) unter = ['Pauschalpreis noch nicht eingetragen · ', el('a', { href: `#/projekte/${p.id}/bearbeiten` }, 'eintragen')];
+  } else if (u.offenBetrag != null) {
+    kopf = euro(u.offenBetrag);
+    neben = `${zahlText(summeH, 2)} h · netto`;
   } else {
-    kopf = u.offenBetrag != null ? euro(u.offenBetrag) : `${zahlText(summeH, 2)} h`;
-    unter = u.satz
-      ? `${zahlText(summeH, 2)} h × ${euro(u.satz)}${u.quelle === 'kunde' ? ' (Satz des Kunden)' : ' (Satz dieses Auftrags)'}`
-      : ['Kein Stundensatz · ', el('a', { href: `#/projekte/${p.id}/bearbeiten` }, 'eintragen')];
+    kopf = `${zahlText(summeH, 2)} h`;
+    neben = 'netto';
+    unter = ['Kein Stundensatz · ', el('a', { href: `#/projekte/${p.id}/bearbeiten` }, 'eintragen')];
   }
 
-  return el('section', { class: 'karte', 'aria-labelledby': 'h-abr-p' }, [
-    el('h2', { id: 'h-abr-p', class: 'label' }, u.art === 'pauschal' ? 'Abrechnung' : 'Offen zur Abrechnung'),
-    el('div', { class: 'kennzahl zahl mit-abstand-mittel' }, kopf),
-    el('p', { class: 'kartentext ohne-abstand' }, unter),
-    zeilen.length ? el('p', { class: 'zeile-hinweis' }, [`${zeilen.length} ${zeilen.length === 1 ? 'Zeile' : 'Zeilen'}, ${art.name} zusammengefasst · `, el('a', { href: '#/einstellungen' }, 'ändern')]) : null,
-    el('div', { class: 'mit-abstand-mittel' }, gezeigt.map((z) => el('div', { class: 'buchungszeile oben' }, [
-      el('span', { class: 'fuellung zeile-text' }, z.text),
-      el('span', { class: 'fett-mittel zahl rechts' }, [`${zahlText(z.stunden, 2)} h`, z.betrag != null ? el('span', { class: 'block sekundaer' }, euro(z.betrag)) : null]),
-    ]))),
-    zeilen.length > gezeigt.length ? el('div', { class: 'zeile-hinweis' }, `… und ${zeilen.length - gezeigt.length} ältere`) : null,
+  // Zeilen als Spalten Datum · Pos. · h · € (Projektseite.dc.html)
+  const posText = (z) => {
+    if (z.fahrt === 'km') return `Fahrtkosten ${zahlText(z.km)} km`;
+    if (z.fahrt === 'zeit') return 'Fahrzeit';
+    const pos = z.positionen?.length ? `Pos. ${z.positionen.join(', ')}` : '–';
+    return z.leistung === 'besprechung' ? `Besprechung · ${pos}` : pos;
+  };
+
+  return el('section', { class: 'kachel abrechnung-karte', 'aria-labelledby': 'h-abr-p' }, [
+    el('h2', { id: 'h-abr-p', class: 'label' }, 'Offen zur Abrechnung'),
+    el('div', { class: 'betrag-zeile' }, [el('span', { class: 'kennzahl zahl' }, kopf), el('span', { class: 'sekundaer zahl klein-text' }, neben)]),
+    unter ? el('p', { class: 'zeile-hinweis' }, unter) : null,
+    gezeigt.length ? el('div', { class: 'offen-tabelle' }, gezeigt.map((z) => el('div', { class: 'offen-zeile zahl' }, [
+      el('span', { class: 'offen-datum sekundaer' }, tagKurz(ausText(z.datum))),
+      el('span', { class: 'offen-pos' }, posText(z)),
+      el('span', { class: 'offen-h' }, z.fahrt === 'km' ? '' : `${zahlText(z.stunden, 2)} h`),
+      el('span', { class: 'offen-betrag' }, z.betrag != null ? euro(z.betrag) : ''),
+    ]))) : null,
+    zeilen.length ? el('p', { class: 'zeile-hinweis' }, [
+      zeilen.length > gezeigt.length ? `… und ${zeilen.length - gezeigt.length} ältere · ` : '',
+      `${art.name} zusammengefasst · `, el('a', { href: '#/einstellungen' }, 'ändern'),
+    ]) : null,
     // Rechnung erstellen (Projektseite.dc.html)
     el('a', { class: 'pille gross haupt breit mit-abstand', href: `#/projekte/${p.id}/rechnung` }, 'Rechnung erstellen'),
     // Vorabzug: dieselbe Vorschau zum Ausdrucken, legt nichts an
-    zeilen.length || u.art === 'pauschal' ? el('a', { class: 'pille gross breit mit-abstand-klein', href: `#/projekte/${p.id}/vorabzug` }, 'Vorabzug ansehen') : null,
+    zeilen.length || u.art === 'pauschal' ? el('a', { class: 'pille gross breit mit-abstand-klein weiss', href: `#/projekte/${p.id}/vorabzug` }, 'Vorabzug ansehen') : null,
     (() => {
       const r = rechnungenVon(d, p.id)[0];
       return el('div', { class: 'zeile-hinweis mittig' }, r ? `Zuletzt abgerechnet: ${tagKurz(ausText(r.erstellt))} · ${euro(r.netto)}` : 'Zuletzt abgerechnet: keine Rechnung');
     })(),
+  ]);
+}
+
+/**
+ * Pauschalprojekte (Karte „Bei Pauschalprojekten“, Projektseite.dc.html): was eine Stunde bisher wert war
+ * und ab wie vielen Stunden der Wert unter den Stundensatz des Kunden fällt.
+ */
+function pauschalKarte(d, p) {
+  if (p.abrechnungsart !== 'pauschal' || !(p.pauschalpreis > 0)) return null;
+  const u = abrechnungUeberblick(d, p);
+  const { satz } = stundensatz(d, p);
+  const grenze = satz ? p.pauschalpreis / satz : null;
+  const satzText = grenze ? (u.istH > grenze
+    ? ` Seit ${zahlText(grenze, 1)} h liegt der Wert unter dem Stundensatz des Kunden.`
+    : ` Ab ${zahlText(grenze, 1)} h sinkt der Wert unter den Stundensatz des Kunden.`) : '';
+  return el('section', { class: 'karte', 'aria-labelledby': 'h-pauschal' }, [
+    el('h2', { id: 'h-pauschal', class: 'label' }, 'Pauschalprojekt'),
+    el('div', { class: 'betrag-zeile' }, [
+      el('span', { class: 'kennzahl klein zahl' }, u.effektiverSatz ? euro(u.effektiverSatz) : '–'),
+      el('span', { class: 'sekundaer klein-text' }, u.effektiverSatz ? 'je Stunde bisher' : 'noch keine Stunden gebucht'),
+    ]),
+    el('p', { class: 'kartentext ohne-abstand' }, `Pauschal ${euro(p.pauschalpreis)} · bisher ${zahlText(u.istH, 2)} h gebucht.${satzText}`),
   ]);
 }
 

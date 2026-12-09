@@ -2,7 +2,7 @@
 // angenommen → Auftrag einplanen (Auftrag.dc.html). Rechnung in js/kern/angebot.js.
 // Änderungen werden sofort gespeichert, wie überall in der App.
 
-import { el, zahlText, schalter, hakenIcon, kreuzIcon, plusIcon } from '../ui.js';
+import { el, zahlText, schalter, hakenIcon, kreuzIcon, plusIcon, leerZustand } from '../ui.js';
 import * as zustand from '../zustand.js';
 import { euro } from '../kern/abrechnung.js';
 import {
@@ -143,7 +143,7 @@ export function angeboteListe() {
             lexwareStatus(a),
           ]);
         }),
-        liste.length ? null : el('div', { class: 'tabelle-leer' }, alle.length ? 'Keine Angebote mit diesem Status.' : 'Noch keine Angebote. Leg das erste an.'),
+        liste.length ? null : alle.length ? el('div', { class: 'tabelle-leer' }, 'Keine Angebote mit diesem Status.') : el('div', { class: 'leer-innen' }, leerZustand('Noch keine Angebote', 'Leg ein Angebot an oder übernimm eine geprüfte Anfrage.', el('button', { type: 'button', class: 'pille haupt gross', onclick: angebotAnlegen }, 'Angebot anlegen'))),
       ]),
     ]),
   ]);
