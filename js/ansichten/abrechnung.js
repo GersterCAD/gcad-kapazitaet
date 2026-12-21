@@ -2,7 +2,8 @@
 // Rechnung erstellen aus einem Projekt (Rechnung.dc.html), Übertragungs-Zustände (Zustaende.dc.html).
 // Die App legt in Lexware Office nur Entwürfe an. Festschreiben und Versenden machst du dort.
 
-import { el, zahlText, hakenIcon } from '../ui.js';
+import { el, zahlText, hakenIcon, leerZustand } from '../ui.js';
+import * as stoppuhr from '../stoppuhr.js';
 import * as zustand from '../zustand.js';
 import * as lexware from '../lexware.js';
 import { euro, ZUSAMMENFASSEN, STANDARD_ZUSAMMENFASSEN, offen, kundeVon } from '../kern/abrechnung.js';
@@ -115,7 +116,11 @@ export function abrechnungOffen() {
             el('a', { class: 'pille haupt klein-pille rechts-buendig', href: `#/projekte/${p.id}/rechnung` }, 'Rechnung erstellen'),
           ]);
         }),
-        zeilen.length ? null : el('div', { class: 'tabelle-leer' }, [el('span', { class: 'chip gruen gross mittig' }, [hakenIcon(10), 'alles abgerechnet']), el('div', { class: 'mit-abstand-mittel' }, 'Nichts offen. Sobald Zeit gebucht ist, steht sie hier.')]),
+        zeilen.length ? null : el('div', { class: 'leer-innen' }, el('div', { class: 'leerzustand grau' }, [
+          el('span', { class: 'chip gruen' }, [hakenIcon(10), 'alles abgerechnet']),
+          el('div', { class: 'leerzustand-titel mit-abstand' }, 'Nichts offen'),
+          el('div', { class: 'zeile-hinweis' }, zuletzt[0] ? `Letzte Rechnung am ${tagKurz(ausText(zuletzt[0].erstellt))} · ${euro(zuletzt[0].netto)}` : 'Sobald Zeit gebucht ist, steht sie hier.'),
+        ])),
       ]),
     ]),
     el('section', { class: 'kachel', 'aria-labelledby': 'h-zuletzt' }, [
@@ -311,7 +316,10 @@ export function rechnungSeite(id, { vorabzug = false } = {}) {
         abschluss(d, p, entwurf, heute),
         el('section', { class: 'kachel' }, [
           el('div', { class: 'label' }, `Bisherige Rechnungen · ${p.name}`),
-          el('div', { class: 'mit-abstand-mittel' }, bisher.length ? bisher.map((r) => el('div', { class: 'rechnung-block' }, [rechnungZeile(d, r, { mitProjekt: false }), aktionen(d, r)])) : el('p', { class: 'zeile-hinweis' }, 'Noch keine Rechnung für dieses Projekt.')),
+          el('div', { class: 'mit-abstand-mittel' }, bisher.length ? bisher.map((r) => el('div', { class: 'rechnung-block' }, [rechnungZeile(d, r, { mitProjekt: false }), aktionen(d, r)]))
+            : entwurf.zeilen.length || !['auftrag', 'laeuft'].includes(p.status) ? el('p', { class: 'zeile-hinweis' }, 'Noch keine Rechnung für dieses Projekt.')
+            : leerZustand('Noch keine Rechnung für dieses Projekt', 'Sobald Zeit gebucht ist, steht sie unter „Offen zur Abrechnung“.',
+                el('button', { type: 'button', class: 'pille gross', 'data-fokus': 'r-timer', onclick: () => { stoppuhr.schnellstart(p.id); location.hash = `#/projekte/${p.id}`; } }, 'Timer starten'))),
         ]),
       ]),
     ]),
@@ -388,10 +396,21 @@ function abschluss(d, p, entwurf, heute) {
       try { await lexware.rechnungSenden(neu.id); } catch (f) { await zustand.aendern((x) => { rechnungStatus(x, neu.id, 'fehler', { fehler: f.message }); }); }
     } else zustand.neuZeichnen();
   };
+  const knopf = (klasse, fokus) => lexware.verbunden()
+    ? el('button', { type: 'button', class: klasse, disabled: leer || ohneSatz, 'data-fokus': `${fokus}senden`, onclick: () => anlegen(true) }, 'Als Entwurf an Lexware Office')
+    : el('button', { type: 'button', class: klasse, disabled: leer || ohneSatz, 'data-fokus': `${fokus}speichern`, onclick: () => anlegen(false) }, 'Als Entwurf in der App speichern');
+  // iPhone (iPhone.dc.html): Summe und Aktion unten fest, wie beim Angebot
+  const stunden = entwurf.zeilen.filter((z) => z.einheit === 'Stunden').reduce((a, z) => a + z.menge, 0);
+  const mobil = el('div', { class: 'mobil-aktion' }, [
+    el('div', { class: 'mobil-aktion-info zahl' }, [
+      el('span', { class: 'fuellung' }, `${stunden ? `${zahlText(stunden, 2)} h · ` : ''}${entwurf.zeilen.length} ${entwurf.zeilen.length === 1 ? 'Zeile' : 'Zeilen'}`),
+      el('span', { class: 'fett' }, `${euro(entwurf.netto)} netto`),
+    ]),
+    knopf('pille gross haupt breit', 'rm-'),
+  ]);
   return el('div', { class: 'stapel' }, [
-    lexware.verbunden()
-      ? el('button', { type: 'button', class: 'knopf-timer haupt voll', disabled: leer || ohneSatz, 'data-fokus': 'r-senden', onclick: () => anlegen(true) }, 'Als Entwurf an Lexware Office')
-      : el('button', { type: 'button', class: 'knopf-timer haupt voll', disabled: leer || ohneSatz, 'data-fokus': 'r-speichern', onclick: () => anlegen(false) }, 'Als Entwurf in der App speichern'),
+    knopf('knopf-timer haupt voll nur-gross', 'r-'),
+    mobil,
     el('div', { class: 'zeile-hinweis mittig' }, ohneSatz ? 'Trag zuerst einen Stundensatz ein.'
       : lexware.verbunden() ? 'Du prüfst und schreibst die Rechnung in Lexware Office fest. Danach gelten die Zeilen als abgerechnet.'
         : 'Lexware Office ist nicht verbunden. Die Rechnung bleibt als Entwurf in der App. Übertragen geht später unter „Rechnungen“.'),

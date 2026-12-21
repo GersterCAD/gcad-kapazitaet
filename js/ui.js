@@ -77,3 +77,12 @@ export function feldGruppe(beschriftung, eingabe, hinweis) {
     hinweis ? el('div', { class: 'zeile-hinweis' }, hinweis) : null,
   ]);
 }
+
+/** Leerzustand nach Zustaende.dc.html: Titel, ein Satz, was los ist, und optional ein Knopf, was du tun kannst */
+export function leerZustand(titel, text, knopf = null, { grau = false } = {}) {
+  return el('div', { class: `leerzustand${grau ? ' grau' : ''}` }, [
+    el('div', { class: 'leerzustand-titel' }, titel),
+    el('div', { class: 'zeile-hinweis' }, text),
+    knopf ? el('div', { class: 'mit-abstand-mittel' }, knopf) : null,
+  ]);
+}

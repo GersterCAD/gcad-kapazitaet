@@ -118,6 +118,22 @@ export function zuletztText(z) {
   return `zuletzt ${z.positionNr ? `Pos. ${z.positionNr} · ` : ''}${wann}`;
 }
 
+/**
+ * iPhone (iPhone.dc.html): Positionen als festes Raster unter dem laufenden Timer, ein Tipp wechselt die Position.
+ * Am großen Bildschirm bleibt es beim Knopf „Position wechseln“ in der Karte.
+ */
+export function positionsRaster(p) {
+  const t = stoppuhr.laeuft();
+  if (t?.projektId !== p.id || p.positionen.length < 2) return null;
+  return el('section', { class: 'positionsraster nur-mobil', 'aria-labelledby': 'h-posraster' }, [
+    el('h2', { id: 'h-posraster', class: 'label' }, 'Position wechseln'),
+    el('div', { class: 'positionsraster-kacheln' }, p.positionen.map((x) => el('button', {
+      type: 'button', class: 'poskachel', 'aria-pressed': String(x.nr === t.positionNr), 'aria-label': `Pos. ${x.nr} ${x.bezeichnung}`, 'data-fokus': `praster-${x.nr}`,
+      onclick: () => { if (x.nr !== t.positionNr) stoppuhr.starten(p.id, x.nr, t.notiz ?? ''); },
+    }, [el('span', { class: 'poskachel-nr' }, x.nr), el('span', { class: 'poskachel-name' }, x.bezeichnung || ' ')]))),
+  ]);
+}
+
 // ---------- Karte auf der Projektseite ----------
 
 // Zustand, der beim Neuzeichnen erhalten bleibt
@@ -157,7 +173,7 @@ export function timerKarte(d, p, s) {
             onclick: () => stoppuhr.stoppen(),
           }, [stoppQuadrat(), 'Stoppen']),
           p.positionen.length > 1 ? el('button', {
-            type: 'button', class: 'knopf-timer rand', 'aria-expanded': String(karte.wechseln), 'data-fokus': 'timer-wechseln',
+            type: 'button', class: 'knopf-timer rand nur-gross', 'aria-expanded': String(karte.wechseln), 'data-fokus': 'timer-wechseln',
             onclick: () => { karte.wechseln = !karte.wechseln; karte.nachtrag = false; zustand.neuZeichnen(); },
           }, 'Position wechseln') : null,
           p0?.typ === 'nachtrag' ? null : el('button', {
@@ -242,7 +258,7 @@ export function timerKarte(d, p, s) {
           type: 'button', class: 'pospille', 'aria-pressed': String(karte.nachtrag), 'data-fokus': 'tpos-nachtrag', 'aria-label': 'Nachtrag starten',
           onclick: () => { karte.nachtrag = !karte.nachtrag; zustand.neuZeichnen(); },
         }, '+ Nachtrag'))) : null,
-        p0 ? el('div', { class: 'zeile-text' }, `Pos. ${p0.nr} · ${p0.bezeichnung}`) : el('div', { class: 'zeile-text' }, 'Projekt ohne Positionen'),
+        p0 ? el('div', { class: 'zeile-text' }, `Pos. ${p0.nr} · ${p0.bezeichnung}`) : el('div', { class: 'zeile-text' }, p.positionen.length ? 'Ohne Position' : 'Projekt ohne Positionen'),
         karte.nachtrag ? null : (() => {
           const notiz = el('input', {
             class: 'feld', type: 'text', value: karte.notiz, placeholder: 'Notiz (optional)', 'aria-label': 'Notiz', 'data-fokus': 'timer-notiz',
