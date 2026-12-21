@@ -93,13 +93,17 @@ def projekt(pfad, name, relativ):
     }
 
 
-def lesen(ablage, ab):
+def lesen(ablage, ab, auch=()):
     projekte, jahre = [], []
     for j in ordner(ablage):
         tj = JAHR.match(nfc(j))
-        if not tj or int(tj.group(1)) < ab:
+        if not tj:
             continue
-        jahre.append(int(tj.group(1)))
+        frueher = int(tj.group(1)) < ab   # ältere Jahre nur mit --auch
+        if frueher and not auch:
+            continue
+        if not frueher:
+            jahre.append(int(tj.group(1)))
         jahrpfad = os.path.join(ablage, j)
         for n in ordner(jahrpfad):
             name = nfc(n)
@@ -110,9 +114,10 @@ def lesen(ablage, ab):
             if ist_sammelordner(pfad):
                 for u in ordner(pfad):
                     un = nfc(u)
-                    if NR.match(un):
+                    tu = NR.match(un)
+                    if tu and (not frueher or f'{tu.group(1)}-{tu.group(2)}' in auch):
                         projekte.append(projekt(os.path.join(pfad, u), un, f'{nfc(j)}/{name}/{un}'))
-            else:
+            elif not frueher or f'{t.group(1)}-{t.group(2)}' in auch:
                 projekte.append(projekt(pfad, name, f'{nfc(j)}/{name}'))
     projekte.sort(key=lambda p: p['nr'])
     return jahre, projekte
@@ -122,12 +127,13 @@ def main():
     a = argparse.ArgumentParser(description='Projekte aus der Ablage für die Kapazitätsplanung lesen.')
     a.add_argument('--ablage', default='/Volumes/GersterCAD-Projekte')
     a.add_argument('--ab', type=int, default=2027, help='erstes Jahr (Ordner 10_Projekte-JJJJ)')
+    a.add_argument('--auch', default='', help='ältere Projekte, die trotzdem dazugehören, z. B. 26-011,26-002')
     a.add_argument('--ausgabe', required=True)
     o = a.parse_args()
     if not os.path.isdir(o.ablage):
         print(f'Die Ablage {o.ablage} ist nicht verbunden.', file=sys.stderr)
         return 2
-    jahre, projekte = lesen(o.ablage, o.ab)
+    jahre, projekte = lesen(o.ablage, o.ab, {x.strip() for x in o.auch.split(',') if x.strip()})
     alt = None
     try:
         with open(o.ausgabe, encoding='utf-8') as f:

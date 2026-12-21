@@ -10,6 +10,8 @@
 HIER="${0:A:h}"
 ABLAGE="/Volumes/GersterCAD-Projekte"
 REPO="$HOME/gcad-daten/gcad-kapazitaet-daten"
+# Ältere Projekte, die trotzdem mitlaufen sollen (Komma dazwischen)
+AUCH="26-011"
 ENDE() { [[ -t 0 && -z "$ABLAGE_LEISE" ]] && { echo; read -k1 "?Taste drücken zum Schließen …"; }; exit $1; }
 
 echo "Projekte aus der Ablage veröffentlichen"
@@ -18,7 +20,7 @@ echo
 cd "$REPO" 2>/dev/null || { echo "Das Daten-Repo fehlt: $REPO"; ENDE 1; }
 
 git pull --rebase --autostash --quiet || { echo "Holen von GitHub hat nicht geklappt. Nichts geändert."; ENDE 1; }
-/usr/bin/python3 -I "$HIER/ablage-lesen.py" --ablage "$ABLAGE" --ausgabe "$REPO/ablage.json" || { echo "Lesen der Ablage hat nicht geklappt."; ENDE 1; }
+/usr/bin/python3 -I "$HIER/ablage-lesen.py" --ablage "$ABLAGE" --auch "$AUCH" --ausgabe "$REPO/ablage.json" || { echo "Lesen der Ablage hat nicht geklappt."; ENDE 1; }
 
 if git diff --quiet -- ablage.json && git ls-files --error-unmatch ablage.json >/dev/null 2>&1; then
   echo "Auf GitHub ist schon alles aktuell."
