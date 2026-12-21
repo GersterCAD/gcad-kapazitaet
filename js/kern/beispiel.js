@@ -168,6 +168,29 @@ export function beispielOffenePunkte() {
   };
 }
 
+/** Beispiel für ablage.json (Projektordner ab 2027, erfundene Namen). 27-003 ist abgeschlossen und wird nicht vorgeschlagen. */
+export function beispielAblage() {
+  return {
+    version: 1, stand: '2026-12-21T06:30:00Z', jahre: [2027],
+    projekte: [
+      {
+        nr: '27-001', kuerzel: 'SONN', name: 'Praxis Sonnenhof · Empfang', kunde: 'Muster Möbelbau GmbH', kundenProjektNr: 'MM-27-014',
+        status: 'aktiv', ordner: '10_Projekte-2027/27-001_Muster_Praxis-Sonnenhof',
+        positionen: [{ nr: '100', bezeichnung: 'Empfangstheke' }, { nr: '200', bezeichnung: 'Wartebereich' }, { nr: '300', bezeichnung: 'Garderobe' }],
+      },
+      {
+        nr: '27-003', kuerzel: '', name: 'Lager Regale', kunde: 'Beispiel Bau GmbH', kundenProjektNr: '',
+        status: 'abgeschlossen', ordner: '10_Projekte-2027/27-003_Beispiel_Lager-Regale', positionen: [],
+      },
+      {
+        nr: '27-101', kuerzel: '', name: 'Küche Hansen', kunde: 'Schreinerei Beispiel', kundenProjektNr: '',
+        status: 'angebot', ordner: '10_Projekte-2027/27-100_Schreinerei-Beispiel/27-101_Schreinerei-Beispiel_Kueche-Hansen',
+        positionen: [{ nr: '100', bezeichnung: 'Küche' }, { nr: '200', bezeichnung: 'Speisekammer' }],
+      },
+    ],
+  };
+}
+
 /** Beispieltermine, wie sie später aus dem Kalender-JSON kommen (nur für die Beispieldaten). */
 export function beispielTermine() {
   const t = (kalender, tag, von, bis, titel) => ({

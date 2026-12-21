@@ -15,6 +15,7 @@ import { timerKarte } from './zeitstopper.js';
 import { eintragBearbeiten, minutenAus, runden, STANDARD_RUNDUNG } from '../kern/timer.js';
 import { rechnungenVon } from '../kern/rechnung.js';
 import { rechnungsZeilen, ZUSAMMENFASSEN, STANDARD_ZUSAMMENFASSEN, abrechnungUeberblick, euro, stundensatz } from '../kern/abrechnung.js';
+import { angebotAusProjekt, angebotFuerProjekt, angebotsStundenAbweichung, angebotsStundenUebernehmen } from '../kern/angebot.js';
 import { buchungEintraege, kmPreisVon, fahrtText, FAHRT_ART, LEISTUNG_ART, leistungArt } from '../kern/fahrt.js';
 
 const PLAN_CHIP = { imPlan: ['gruen', 'im Plan'], knapp: ['gelb', 'knapp'], zuSpaet: ['rot', 'zu spät'] };
@@ -85,6 +86,7 @@ export function projektseite(id) {
       ]),
       el('div', { class: 'knopfreihe' }, [
         ['anfrage', 'angebot'].includes(p.status) ? el('a', { class: 'pille hoch', href: `#/anfragen/${p.id}` }, 'Anfrage prüfen') : null,
+        angebotKnopf(d, p),
         STATUS_FEST.includes(p.status) || ['abgeschlossen', 'pausiert'].includes(p.status) ? el('a', { class: 'pille hoch', href: `#/projekte/${p.id}/nachkalkulation` }, 'Nachkalkulation') : null,
         el('a', { class: 'pille hoch', href: `#/projekte/${p.id}/bearbeiten` }, 'Projekt bearbeiten'),
       ]),
@@ -96,6 +98,21 @@ export function projektseite(id) {
       el('aside', { class: 'spalte-seite' }, [zeitBuchen(d, p, s), abrechnungKarte(d, p), lernwertKarte(d, p)]),
     ]),
   ]);
+}
+
+/** Angebot zum Projekt: erstellen (Positionen aus dem Projekt) oder das offene öffnen */
+function angebotKnopf(d, p) {
+  if (!['anfrage', 'angebot'].includes(p.status) || p.angebotId) return null;
+  const a = angebotFuerProjekt(d, p.id);
+  if (a) return el('a', { class: 'pille hoch', href: `#/angebote/${a.id}` }, `Angebot ${a.nummer}`);
+  return el('button', {
+    type: 'button', class: 'pille hoch', 'data-fokus': 'p-angebot',
+    onclick: async () => {
+      let id = null;
+      await zustand.aendern((x) => { id = angebotAusProjekt(x, p.id, zustand.heute()); });
+      location.hash = `#/angebote/${id}`;
+    },
+  }, 'Angebot erstellen');
 }
 
 // ---------- Kennzahlen ----------
@@ -326,6 +343,7 @@ function sollIst(d, p) {
       el('h2', { id: 'h-pos' }, 'Soll-Ist je Position'),
       el('span', { class: 'zeile-text sekundaer' }, 'Balken = Ist, Strich = Soll'),
     ]),
+    angebotsStundenZeile(d, p),
     zeilen.length
       ? el('div', { class: 'mit-abstand-mittel' }, zeilen.map((z) => el('div', { class: 'positionszeile' }, [
           el('div', { class: 'positionsname' }, [
@@ -339,6 +357,23 @@ function sollIst(d, p) {
           el('div', { class: 'positionswert zahl' }, `${zahlText(z.ist)} / ${zahlText(z.soll)} h`),
         ])))
       : el('p', { class: 'zeile-hinweis' }, 'Noch keine Positionen. Du legst sie unter „Projekt bearbeiten“ an.'),
+  ]);
+}
+
+/** „Angebotsstunden übernehmen“, wenn das Soll einer Position von den geplanten Stunden im Angebot abweicht */
+function angebotsStundenZeile(d, p) {
+  const abw = angebotsStundenAbweichung(d, p);
+  if (!abw.length) return null;
+  const a = d.angebote.find((x) => x.id === p.angebotId);
+  const text = abw.length === 1
+    ? `Pos. ${abw[0].nr}: geschätzt ${zahlText(abw[0].jetzt)} h, im Angebot ${a.nummer} ${zahlText(abw[0].angebot)} h.`
+    : `${abw.length} Positionen weichen vom Angebot ${a.nummer} ab.`;
+  return el('div', { class: 'knopfreihe mit-abstand-mittel' }, [
+    el('span', { class: 'zeile-text sekundaer fuellung' }, text),
+    el('button', {
+      type: 'button', class: 'pille', 'data-fokus': 'p-angebotsstunden', title: 'Soll je Position = geplante Stunden im Angebot',
+      onclick: () => zustand.aendern((x) => { angebotsStundenUebernehmen(x, p.id); }),
+    }, 'Angebotsstunden übernehmen'),
   ]);
 }
 

@@ -9,6 +9,7 @@ import { ausText, tagKurz } from '../kern/datum.js';
 import { statusChip, planChip } from './projekt.js';
 import { startKnopf } from './zeitstopper.js';
 import * as stoppuhr from '../stoppuhr.js';
+import { ablageKarte, ablageAusgeblendet } from './ablage.js';
 
 const FILTER = [
   { id: 'aktiv', name: 'Aktiv', status: ['auftrag', 'laeuft', 'pausiert'] },
@@ -35,6 +36,7 @@ export function projektliste() {
       ]),
       el('a', { class: 'pille haupt', href: '#/projekte/neu' }, [plusIcon(), 'Projekt anlegen']),
     ]),
+    ablageKarte(d),
     el('div', { class: 'umschalter', role: 'group', 'aria-label': 'Projekte filtern' }, FILTER.map((x) =>
       el('button', {
         type: 'button', 'aria-pressed': String(x.id === filter), 'data-fokus': `filter-${x.id}`,
@@ -43,6 +45,7 @@ export function projektliste() {
     el('section', { class: 'karte', 'aria-label': 'Projektliste' }, projekte.length
       ? projekte.map((p, i) => projektZeile(d, plan, p, i === projekte.length - 1, stoppuhr.zuletzt()[0]?.projektId))
       : [el('p', { class: 'zeile-hinweis' }, filter === 'aktiv' ? 'Keine laufenden Projekte. Leg eins an oder schau bei den Anfragen.' : 'Hier ist nichts.')]),
+    ablageAusgeblendet(d),
   ]);
 }
 

@@ -19,6 +19,8 @@ import { projektformular, formularKontext, formularVergessen } from './ansichten
 import * as zustand from './zustand.js';
 import * as kalender from './kalender.js';
 import * as offenePunkte from './offenepunkte.js';
+import * as ablage from './ablage.js';
+import { neuePositionen, positionenErgaenzen } from './kern/ablage.js';
 import * as github from './github.js';
 import * as abgleich from './abgleich.js';
 import * as sperre from './sperre.js';
@@ -238,20 +240,26 @@ window.addEventListener('hashchange', async () => {
 zustand.abonnieren(zeigen);
 kalender.abonnieren(zeigen);
 offenePunkte.abonnieren(zeigen);
+// Neue Positionsordner bei Projekten aus der Ablage eintragen (nur echte Daten, nie löschen)
+ablage.abonnieren(async () => {
+  const a = ablage.datei();
+  if (a && !zustand.istBeispiel() && neuePositionen(zustand.aktuell(), a).length) await zustand.aendern((d) => { positionenErgaenzen(d, a); });
+  zeigen();
+});
 abgleich.abonnieren(zeigen);
 lexware.abonnieren(zeigen);
 
 // Hintergrund (Kalender, Abgleich, Lexware) läuft erst, wenn die App entsperrt ist
 let gestartet = false;
 async function loslegen() {
-  if (gestartet) { kalender.abgleichen(); offenePunkte.abgleichen(); abgleich.abgleichen(); lexware.abgleichen(); } else {
+  if (gestartet) { kalender.abgleichen(); offenePunkte.abgleichen(); ablage.abgleichen(); abgleich.abgleichen(); lexware.abgleichen(); } else {
     gestartet = true;
-    kalender.automatisch(); offenePunkte.automatisch(); abgleich.automatisch(); stoppuhr.ticken(); lexware.abgleichen(); lexware.beobachten();
+    kalender.automatisch(); offenePunkte.automatisch(); ablage.automatisch(); abgleich.automatisch(); stoppuhr.ticken(); lexware.abgleichen(); lexware.beobachten();
   }
   await kurzbefehl();
 }
 sperre.abonnieren(async () => { if (!sperre.gesperrt()) await loslegen(); zeigen(); });
-Promise.all([zustand.starten(), github.starten(), kalender.starten(), offenePunkte.starten(), abgleich.starten(), lexware.starten()])
+Promise.all([zustand.starten(), github.starten(), kalender.starten(), offenePunkte.starten(), ablage.starten(), abgleich.starten(), lexware.starten()])
   .then(() => sperre.starten())
   .then(async () => { sperre.beobachten(); if (!sperre.gesperrt()) await loslegen(); })
   .catch((f) => console.error('Daten konnten nicht geladen werden:', f))

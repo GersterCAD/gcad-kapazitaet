@@ -180,6 +180,12 @@ export function angebotKopf(id) {
   return { titel: a ? a.nummer : 'Angebot', zurueck: '#/angebote', kontext: a ? [a.nummer, el('span', { class: 'sekundaer' }, a.kunde ? ` · ${a.kunde}` : '')] : 'Angebot', status: a ? 'Gespeichert' : null };
 }
 
+/** Angebot für ein bestehendes Projekt (z. B. aus der Ablage): Link zum Projekt */
+function fuerProjektLink(d, a) {
+  const p = d.projekte.find((x) => x.id === a.ausProjektId);
+  return p ? el('a', { class: 'pille gross', href: `#/projekte/${p.id}` }, `Projekt ${p.nr || p.name}`) : null;
+}
+
 export function angebotSeite(id) {
   const d = zustand.aktuell();
   const a = finde(id);
@@ -204,6 +210,7 @@ export function angebotSeite(id) {
         a.projektId
           ? el('a', { class: 'pille gross', href: `#/projekte/${a.projektId}` }, 'Zum Projekt')
           : el('a', { class: 'pille gross dunkel-rand nur-gross', href: `#/angebote/${id}/auftrag` }, 'Als angenommen markieren'),
+        !a.projektId && a.ausProjektId ? fuerProjektLink(d, a) : null,
         lexwareKnopf(a),
       ]),
     ]),
@@ -692,7 +699,7 @@ export function auftragSeite(id) {
   const heute = zustand.heute();
   if (auftrag.id !== id) {
     const mo = montag(ausText(heute));
-    auftrag = { id, aus: new Set(), start: heute, deadline: null, puffer: d.einstellungen.standardPuffer, fertig: null };
+    auftrag = { id, aus: new Set(), start: heute, deadline: null, puffer: d.einstellungen.standardPuffer, fertig: null, stunden: true };
     auftrag.starts = [heute, alsText(plusTage(mo, 7)), alsText(plusTage(mo, 14))];
   }
   const f = auftrag;
@@ -704,7 +711,7 @@ export function auftragSeite(id) {
       el('section', { class: 'karte weiss reihe-umbruch' }, [
         el('div', { class: 'fuellung' }, [
           el('div', { class: 'titel-kapazitaet' }, `Eingeplant: ${zahlText(p ? Math.round(p.schaetzungH * (1 + p.puffer / 100) * 10) / 10 : 0)} h${p?.start ? ` ab KW ${isoWoche(ausText(p.start)).woche}` : ''}`),
-          el('p', { class: 'kartentext' }, `Projekt „${p?.name ?? ''}“ ist angelegt.${p?.deadline ? ` Deadline ${tagKurz(ausText(p.deadline))} steht als Meilenstein im Projekt.` : ''}`),
+          el('p', { class: 'kartentext' }, `Projekt „${p?.name ?? ''}“ ist ${a.ausProjektId ? 'jetzt ein Auftrag' : 'angelegt'}.${p?.deadline ? ` Deadline ${tagKurz(ausText(p.deadline))} steht als Meilenstein im Projekt.` : ''}`),
         ]),
         el('a', { class: 'pille gross haupt', href: '#/uebersicht' }, 'Zur Übersicht'),
         el('a', { class: 'pille gross', href: `#/projekte/${a.projektId}` }, 'Zum Projekt'),
@@ -713,7 +720,7 @@ export function auftragSeite(id) {
           onclick: async () => {
             let ok = false;
             await zustand.aendern((x) => { ok = annahmeZuruecknehmen(x, id); });
-            if (!ok) alert('Auf dem Projekt ist schon Zeit gebucht. Lösch es bei Bedarf in der Projektseite.');
+            if (!ok) alert(a.ausProjektId ? 'Auf einer Position aus dem Angebot ist schon Zeit gebucht.' : 'Auf dem Projekt ist schon Zeit gebucht. Lösch es bei Bedarf in der Projektseite.');
           },
         }, 'Rückgängig'),
       ]),
@@ -721,7 +728,10 @@ export function auftragSeite(id) {
   }
 
   const gewaehlt = a.positionen.filter((p) => !f.aus.has(p.id));
-  const planH = gewaehlt.reduce((s, p) => s + geplantH(p, a), 0);
+  const zielProjekt = a.ausProjektId ? d.projekte.find((x) => x.id === a.ausProjektId) : null;
+  // Ohne „Angebotsstunden übernehmen“ zählen die Stunden, die schon im Projekt eingetragen sind
+  const eigene = (p) => (zielProjekt && !f.stunden ? zielProjekt.positionen.find((x) => p.projektPositionNr && x.nr === p.projektPositionNr && x.sollH > 0) : null);
+  const planH = gewaehlt.reduce((s, p) => s + (eigene(p) ? eigene(p).sollH || 0 : geplantH(p, a)), 0);
   const r = planH > 0 ? anfragePruefen(d, { schaetzungH: planH, puffer: f.puffer, start: f.start, wunschtermin: f.deadline }, zustand.planOptionen()) : null;
   const fertig = r?.varianten[0].fertig ?? null;
   const sollH = r?.sollH ?? 0;
@@ -781,6 +791,15 @@ export function auftragSeite(id) {
           deadlineFeld,
         ]),
       ]),
+      zielProjekt ? el('div', { class: 'feldgruppe spanne-2' }, [
+        el('div', { class: 'knopfreihe' }, [
+          el('span', { id: 'l-astd', class: 'feld-label fuellung' }, `Angebotsstunden ins Projekt ${zielProjekt.nr || zielProjekt.name} übernehmen`),
+          schalter(f.stunden, '#l-astd', (an) => { f.stunden = an; zustand.neuZeichnen(); }, 'a-astd'),
+        ]),
+        el('p', { class: 'zeile-hinweis' }, f.stunden
+          ? 'Soll je Position = geplante Stunden aus dem Angebot.'
+          : 'Stunden, die du im Projekt schon eingetragen hast, bleiben. Positionen ohne Stunden bekommen die aus dem Angebot.'),
+      ]) : null,
       el('div', { class: 'feldgruppe spanne-2' }, [
         el('label', { class: 'feld-label', for: 'a-ppuf' }, ['Planungspuffer ', el('span', { class: 'sekundaer normal' }, '· zusätzlich zu den Zulagen im Angebot, 0 % ist in Ordnung')]),
         el('div', { class: 'reglerzeile' }, [
@@ -809,7 +828,7 @@ export function auftragSeite(id) {
         type: 'button', class: 'knopf-timer haupt', disabled: !gewaehlt.length, 'data-fokus': 'auftrag-einplanen',
         onclick: async () => {
           await zustand.sichern('Vor dem Einplanen eines Angebots');
-          await zustand.aendern((x) => { angebotAnnehmen(x, id, { positionIds: gewaehlt.map((p) => p.id), start: f.start, deadline: f.deadline ?? '', puffer: f.puffer, heute }); });
+          await zustand.aendern((x) => { angebotAnnehmen(x, id, { positionIds: gewaehlt.map((p) => p.id), start: f.start, deadline: f.deadline ?? '', puffer: f.puffer, heute, stundenUebernehmen: f.stunden }); });
           window.scrollTo(0, 0);
         },
       }, 'Auftrag einplanen'),

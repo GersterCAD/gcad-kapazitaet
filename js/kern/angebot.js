@@ -208,13 +208,15 @@ export const abgelaufen = (a, heute) => a.status === 'versendet' && a.gueltigBis
  * Angebot annehmen und als Auftrag einplanen (ändert daten). Nie mit Samstagen oder langen Tagen – die kommen
  * wie immer nur als Vorschlag. opts: { positionIds, start, deadline, puffer, heute }. Gibt die Projekt-ID zurück.
  */
-export function angebotAnnehmen(daten, angebotId, { positionIds, start = '', deadline = '', puffer = 0, heute }) {
+export function angebotAnnehmen(daten, angebotId, { positionIds, start = '', deadline = '', puffer = 0, heute, stundenUebernehmen = true }) {
   const a = daten.angebote.find((x) => x.id === angebotId);
   if (!a) throw new Error('Angebot nicht gefunden.');
   if (a.projektId) throw new Error('Das Angebot ist schon eingeplant.');
   const gewaehlt = a.positionen.filter((p) => !positionIds || positionIds.includes(p.id));
   const { satz } = angebotSatz(daten, a);
   const allePauschal = gewaehlt.length > 0 && gewaehlt.every((p) => p.abrechnung === 'pauschal');
+  const ziel = a.ausProjektId ? daten.projekte.find((x) => x.id === a.ausProjektId) : null;
+  if (ziel) return inProjektUebernehmen(daten, a, ziel, gewaehlt, satz, allePauschal, { start, deadline, puffer, heute, stundenUebernehmen });
   const positionen = gewaehlt.map((p, i) => ({
     nr: String(i + 1), bezeichnung: p.bezeichnung || `Position ${i + 1}`, sollH: runde1(geplantH(p, a)),
     angebotPositionId: p.id, preis: positionsBetrag(p, satz, a),
@@ -272,6 +274,7 @@ export function annahmeZuruecknehmen(daten, angebotId) {
   const a = daten.angebote.find((x) => x.id === angebotId);
   if (!a?.projektId) return false;
   const pid = a.projektId;
+  if (a.projektVorher) return zuProjektZurueck(daten, a);
   if (daten.zeiteintraege.some((z) => z.projektId === pid) || daten.timer?.projektId === pid) return false;
   daten.projekte = daten.projekte.filter((p) => p.id !== pid);
   daten.meilensteine = daten.meilensteine.filter((m) => m.projektId !== pid);
@@ -315,4 +318,109 @@ export function zulagenUmstellen(a) {
       : [{ id: neueId(), name: 'Puffer (übernommen)', art: 'fest', wert: summe, an: true }];
   for (const p of a.positionen) { delete p.puffer; delete p.pufferEinheit; }
   return true;
+}
+
+// ---------- Angebot zu einem bestehenden Projekt (z. B. aus der Ablage) ----------
+
+/**
+ * Angebot für ein bestehendes Projekt anlegen (ändert daten): Kunde, Name, Art und Positionen kommen aus dem Projekt.
+ * Die Soll-Stunden des Projekts werden als Grundstunden vorgeschlagen. Gibt die ID des Angebots zurück.
+ */
+export function angebotAusProjekt(daten, projektId, heute) {
+  const p = daten.projekte.find((x) => x.id === projektId);
+  if (!p) throw new Error('Projekt nicht gefunden.');
+  const a = neuesAngebot(daten, heute);
+  Object.assign(a, { kunde: p.kunde || '', projektname: p.name, art: p.art || '', ausProjektId: p.id });
+  if (p.positionen.length) {
+    a.positionen = p.positionen.map((x) => neuePosition({ bezeichnung: x.bezeichnung || `Position ${x.nr}`, grundH: x.sollH || 0, projektPositionNr: x.nr }));
+  }
+  daten.angebote.push(a);
+  return a.id;
+}
+
+/** Offenes Angebot (noch nicht angenommen, nicht abgelehnt), das für dieses Projekt erstellt wurde */
+export const angebotFuerProjekt = (daten, projektId) =>
+  (daten.angebote ?? []).find((a) => a.ausProjektId === projektId && !a.projektId && a.status !== 'abgelehnt') ?? null;
+
+/** Nächste freie Positionsnummer: im 100er-Raster der Ablage die nächste Hunderter, sonst laufend */
+function naechsteNummerIn(positionen) {
+  const nrs = positionen.map((x) => Number(x.nr)).filter(Number.isFinite);
+  const max = nrs.length ? Math.max(...nrs) : 0;
+  return String(nrs.length && nrs.every((n) => n % 100 === 0) && max + 100 <= 999 ? max + 100 : max + 1);
+}
+
+function inProjektUebernehmen(daten, a, p, gewaehlt, satz, allePauschal, { start, deadline, puffer, heute, stundenUebernehmen }) {
+  a.projektVorher = structuredClone(p);
+  for (const ap of gewaehlt) {
+    let x = ap.projektPositionNr ? p.positionen.find((y) => y.nr === ap.projektPositionNr) : null;
+    if (!x) {
+      x = { nr: naechsteNummerIn(p.positionen), bezeichnung: ap.bezeichnung || 'Position', sollH: runde1(geplantH(ap, a)) };
+      p.positionen.push(x);
+    } else if (stundenUebernehmen || !(x.sollH > 0)) {   // leere Positionen bekommen immer die Angebotsstunden
+      x.sollH = runde1(geplantH(ap, a));
+    }
+    x.angebotPositionId = ap.id;
+    x.preis = positionsBetrag(ap, satz, a);
+  }
+  const mitPreis = p.positionen.filter((x) => x.angebotPositionId);
+  const fest = daten.projekte.filter((x) => STATUS_FEST.includes(x.status)).length;
+  Object.assign(p, {
+    status: 'auftrag', start, deadline, puffer, angebotId: a.id,
+    farbe: p.farbe || ['#445F6E', '#7C93A0', '#B4C3CC'][fest % 3],
+    schaetzungH: runde1(p.positionen.reduce((s, x) => s + (x.sollH || 0), 0)),
+    abrechnungsart: allePauschal ? 'pauschal' : 'stunden',
+    stundensatz: allePauschal ? null : a.stundensatz > 0 ? a.stundensatz : p.stundensatz ?? null,
+    pauschalpreis: allePauschal ? runde2(mitPreis.reduce((s, x) => s + x.preis, 0)) : null,
+  });
+  a.meilensteinNeu = null;
+  if (deadline && !daten.meilensteine.some((m) => m.projektId === p.id && m.typ === 'deadline')) {
+    const m = { id: neueId(), projektId: p.id, datum: deadline, titel: 'Abgabe', typ: 'deadline', notiz: '', erledigt: false, erinnerungTage: [7, 2] };
+    daten.meilensteine.push(m);
+    a.meilensteinNeu = m.id;
+  }
+  a.statusVorher = a.status;
+  a.status = 'angenommen';
+  a.angenommenAm = heute;
+  a.projektId = p.id;
+  return p.id;
+}
+
+/** Annahme bei einem bestehenden Projekt zurücknehmen: das Projekt kommt in den Stand vor der Annahme zurück */
+function zuProjektZurueck(daten, a) {
+  const i = daten.projekte.findIndex((x) => x.id === a.projektId);
+  const vorher = a.projektVorher;
+  if (i >= 0) {
+    // Zeit auf Positionen, die erst mit dem Angebot kamen, würde ihre Position verlieren
+    const nrs = new Set(vorher.positionen.map((x) => x.nr));
+    if (daten.zeiteintraege.some((z) => z.projektId === a.projektId && z.positionNr && !nrs.has(z.positionNr))) return false;
+    daten.projekte[i] = vorher;
+    if (!STATUS_FEST.includes(vorher.status)) daten.einplanungen = daten.einplanungen.filter((x) => x.projektId !== a.projektId);
+  }
+  if (a.meilensteinNeu) daten.meilensteine = daten.meilensteine.filter((m) => m.id !== a.meilensteinNeu);
+  a.status = a.statusVorher && a.statusVorher !== 'angenommen' ? a.statusVorher : 'versendet';
+  for (const k of ['statusVorher', 'projektVorher', 'meilensteinNeu']) delete a[k];
+  a.angenommenAm = null;
+  a.projektId = null;
+  return true;
+}
+
+/** Positionen, deren Soll von den geplanten Stunden im Angebot abweicht: [{ nr, bezeichnung, jetzt, angebot }] */
+export function angebotsStundenAbweichung(daten, projekt) {
+  const a = projekt?.angebotId ? daten.angebote.find((x) => x.id === projekt.angebotId) : null;
+  if (!a) return [];
+  return projekt.positionen.flatMap((x) => {
+    const ap = x.angebotPositionId ? a.positionen.find((y) => y.id === x.angebotPositionId) : null;
+    if (!ap) return [];
+    const h = runde1(geplantH(ap, a));
+    return Math.abs(h - (x.sollH || 0)) >= 0.05 ? [{ nr: x.nr, bezeichnung: x.bezeichnung, jetzt: x.sollH || 0, angebot: h }] : [];
+  });
+}
+
+/** „Angebotsstunden übernehmen“: Soll je Position = geplante Stunden im Angebot (ändert daten). Gibt die Anzahl zurück. */
+export function angebotsStundenUebernehmen(daten, projektId) {
+  const p = daten.projekte.find((x) => x.id === projektId);
+  const abw = angebotsStundenAbweichung(daten, p);
+  for (const x of abw) p.positionen.find((y) => y.nr === x.nr).sollH = x.angebot;
+  if (abw.length) p.schaetzungH = runde1(p.positionen.reduce((s, x) => s + (x.sollH || 0), 0));
+  return abw.length;
 }

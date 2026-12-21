@@ -209,6 +209,7 @@ export function pruefeDaten(roh) {
       });
     });
     if (a?.projektId && !projektIds.has(a.projektId)) a.projektId = null;
+    if (a?.ausProjektId && !projektIds.has(a.ausProjektId)) a.ausProjektId = null;
   });
   d.rechnungen.forEach((r, i) => {
     const wo = `Rechnung ${i + 1}${r?.titel ? ` (${r.titel})` : ''}`;
