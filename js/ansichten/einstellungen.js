@@ -517,7 +517,7 @@ function lexwareKarte(d) {
     type: 'button', class: 'pille', disabled: !github.verbunden() || zustand.istBeispiel() || !!prueft, 'data-fokus': 'lx-pruefen',
     onclick: async () => { try { await lexware.pruefen(); } catch (f) { meldung.textContent = f.message; } },
   }, prueft ? 'Wird geprüft …' : 'Verbindung prüfen');
-  const verknuepft = (d.kunden ?? []).filter((k) => k.lexwareKontaktId || lx.kontakte.some((c) => c.name.trim().toLowerCase() === k.name.trim().toLowerCase())).length;
+  const verknuepft = (d.kunden ?? []).filter((k) => k.lexwareKontaktId).length;
   const zeile = (l, w) => el('div', { class: 'summenzeile linie-unten' }, [el('span', { class: 'sekundaer' }, l), el('span', { class: 'zahl' }, w)]);
   const zuletzt = lx.zuletzt ? `${zeitText(lx.zuletzt.zeit)} · ${lx.zuletzt.art === 'rechnung' ? 'Rechnung' : lx.zuletzt.art === 'angebot' ? 'Angebot' : 'Prüfung'}${lx.zuletzt.ok ? '' : ' (Fehler)'}` : '–';
 
@@ -550,6 +550,7 @@ function kundenSaetze(d) {
   const namen = [...new Set([...d.projekte.map((p) => p.kunde?.trim()).filter(Boolean), ...(d.kunden ?? []).map((k) => k.name)])].sort((a, b) => a.localeCompare(b, 'de'));
   return el('div', {}, [
     el('div', { class: 'label mit-abstand-gross' }, 'Stundensatz und km-Preis je Kunde · netto'),
+    el('p', { class: 'zeile-hinweis' }, ['Kundennummer und Lexware-Verknüpfung unter ', el('a', { href: '#/kunden' }, 'Projekte → Kunden'), '.']),
     namen.length ? el('div', { class: 'mit-abstand' }, namen.map((name, i) => {
       const k = (d.kunden ?? []).find((x) => x.name === name);
       const auftraege = d.projekte.filter((p) => p.kunde?.trim() === name);
