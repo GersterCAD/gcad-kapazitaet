@@ -11,7 +11,7 @@ HIER="${0:A:h}"
 ABLAGE="/Volumes/GersterCAD-Projekte"
 REPO="$HOME/gcad-daten/gcad-kapazitaet-daten"
 # Ältere Projekte, die trotzdem mitlaufen sollen (Komma dazwischen)
-AUCH="26-011"
+AUCH="26-011,26-012,26-013,26-014"
 ENDE() { [[ -t 0 && -z "$ABLAGE_LEISE" ]] && { echo; read -k1 "?Taste drücken zum Schließen …"; }; exit $1; }
 
 echo "Projekte aus der Ablage veröffentlichen"
